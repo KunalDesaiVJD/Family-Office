@@ -59,6 +59,10 @@ Rules:
 - Every order passes pre-trade checks and the control-panel approval rules,
   and is written to an append-only order event log and the audit log.
 - Limit orders only (no market or IOC orders); respect Angel's order rate limit.
+- Before every buy, check Angel's live funds (getRMS); block only when Angel
+  lacks funds, and ask the user to report any deposit or withdrawal missing
+  from the Funds Register. Track every order until executed, rejected or
+  cancelled, and show a clear reason for each rejection.
 - Portal user passwords are stored only as salted hashes; 2FA is mandatory.
   A portal user's own 2FA seed is stored only encrypted (AES-256-GCM) with a
   key held in the office-server vault.
@@ -155,6 +159,7 @@ The current version has exactly these screens:
 - Dashboard
 - Family Members
 - Broker Hub
+- Funds Register (deposits into and withdrawals from Angel, checked against live funds)
 - Insurance Vault
 - Trade Import
 - Tax Centre

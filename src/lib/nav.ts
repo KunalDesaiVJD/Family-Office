@@ -30,6 +30,7 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Family Members", href: ROUTES.family, icon: "family" },
       { label: "Broker Hub", href: ROUTES.brokerHub, icon: "broker" },
+      { label: "Funds Register", href: ROUTES.fundsRegister, icon: "cash" },
       { label: "Insurance Vault", href: ROUTES.insuranceVault, icon: "insurance" },
     ],
   },

@@ -259,6 +259,26 @@ enum OpeningPositionStatus {
   LOCKED
 }
 
+enum FundDirection {
+  PAY_IN
+  PAY_OUT
+}
+
+enum FundTransferStatus {
+  REPORTED
+  CONFIRMED
+  MISMATCH
+}
+
+enum RejectionReason {
+  INSUFFICIENT_FUNDS
+  INSUFFICIENT_HOLDINGS
+  PRICE_BAND
+  QUANTITY
+  MARKET_CLOSED
+  OTHER
+}
+
 enum CorporateActionKind {
   BONUS
   SPLIT
@@ -391,6 +411,7 @@ model Tenant {
   orderEvents              OrderEvent[]
   openingPositions         OpeningPosition[]
   corporateActions         CorporateActionProposal[]
+  fundTransfers            FundTransfer[]
 
   @@index([slug])
 }
@@ -527,6 +548,7 @@ model BrokerAccount {
   permissionGrants PermissionGrant[]
   approvalPolicies ApprovalPolicy[]
   openingPositions OpeningPosition[]
+  fundTransfers    FundTransfer[]
 
   @@index([tenantId])
   @@index([memberId])
@@ -734,29 +756,35 @@ model Document {
 // ---------------------------------------------------------------------------
 
 model Order {
-  id              String        @id @default(cuid())
-  tenantId        String
-  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  brokerAccountId String
-  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
-  instrumentId    String?
-  instrument      Instrument?   @relation(fields: [instrumentId], references: [id])
-  symbol          String
-  exchange        String?
-  side            OrderSide
-  orderType       OrderType     @default(MARKET)
-  quantity        Decimal       @default(0) @db.Decimal(20, 4)
-  limitPrice      Decimal?      @db.Decimal(18, 4)
-  validity        OrderValidity @default(DAY)
-  status          OrderStatus   @default(DRAFT)
+  id               String           @id @default(cuid())
+  tenantId         String
+  tenant           Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId  String
+  brokerAccount    BrokerAccount    @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  instrumentId     String?
+  instrument       Instrument?      @relation(fields: [instrumentId], references: [id])
+  symbol           String
+  exchange         String?
+  side             OrderSide
+  orderType        OrderType        @default(MARKET)
+  quantity         Decimal          @default(0) @db.Decimal(20, 4)
+  limitPrice       Decimal?         @db.Decimal(18, 4)
+  validity         OrderValidity    @default(DAY)
+  status           OrderStatus      @default(DRAFT)
   // Controlled trading requires an approval before an order is placed.
-  approvalId      String?
-  approval        Approval?     @relation(fields: [approvalId], references: [id])
-  placedAt        DateTime?
-  externalSource  String?
-  externalId      String?
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  approvalId       String?
+  approval         Approval?        @relation(fields: [approvalId], references: [id])
+  // Angel's order id, live status text and fill progress; every order is
+  // tracked until executed, rejected or cancelled.
+  brokerOrderId    String?
+  brokerStatusText String?
+  filledQuantity   Decimal          @default(0) @db.Decimal(20, 4)
+  rejectionReason  RejectionReason?
+  placedAt         DateTime?
+  externalSource   String?
+  externalId       String?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
 
   trades Trade[]
   events OrderEvent[]
@@ -1081,4 +1109,27 @@ model CorporateActionProposal {
   @@unique([tenantId, externalSource, externalId])
   @@index([tenantId])
   @@index([instrumentId])
+}
+
+// Every deposit into, or withdrawal from, a broker account, reported with its
+// date. Checked against Angel's live funds (getRMS) and ledger.
+model FundTransfer {
+  id              String             @id @default(cuid())
+  tenantId        String
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  direction       FundDirection
+  amount          Decimal            @db.Decimal(18, 2)
+  transferDate    DateTime
+  mode            String
+  reference       String?
+  reportedById    String
+  status          FundTransferStatus @default(REPORTED)
+  note            String?
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+
+  @@index([tenantId])
+  @@index([brokerAccountId])
 }

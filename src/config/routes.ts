@@ -7,6 +7,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   family: "/family",
   brokerHub: "/broker-hub",
+  fundsRegister: "/funds-register",
   mutualFunds: "/mutual-funds",
   insuranceVault: "/insurance-vault",
   tallySync: "/tally-sync",
