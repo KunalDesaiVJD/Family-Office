@@ -17,12 +17,21 @@ export const metadata: Metadata = {
     "Private family wealth command centre — consolidated net worth, broker, Tally, insurance, tax, reconciliation and document operations.",
   applicationName: "Family Wealth OS",
   robots: { index: false, follow: false },
+  // Full-screen app mode when added to the iPhone home screen.
+  appleWebApp: {
+    capable: true,
+    title: "Wealth OS",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
   themeColor: "#08162d",
   width: "device-width",
   initialScale: 1,
+  // Draw under the notch / home indicator; layout pads with safe-area insets.
+  viewportFit: "cover",
 };
 
 export default function RootLayout({

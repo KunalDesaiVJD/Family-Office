@@ -69,3 +69,11 @@ export const navSections: NavSection[] = [
 ];
 
 export const navItems: NavItem[] = navSections.flatMap((s) => s.items);
+
+/** Phone bottom tab bar: the screens used most on the move. "More" opens the full menu. */
+export const mobileTabs: NavItem[] = [
+  { label: "Home", href: ROUTES.dashboard, icon: "dashboard" },
+  { label: "Broker", href: ROUTES.brokerHub, icon: "broker" },
+  { label: "Funds", href: ROUTES.fundsRegister, icon: "cash" },
+  { label: "Approvals", href: ROUTES.workflowCentre, icon: "workflow" },
+];

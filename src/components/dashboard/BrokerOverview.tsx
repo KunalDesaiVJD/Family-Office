@@ -17,7 +17,7 @@ export function BrokerOverview() {
 
   return (
     <div>
-      <div className="flex items-center gap-4 border-b border-line px-6 py-3 text-xs">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-line px-4 py-3 text-xs sm:px-6">
         <span className="flex items-center gap-1.5 text-muted">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
           {connected} connected
@@ -34,7 +34,7 @@ export function BrokerOverview() {
         {accounts.map((a) => (
           <li
             key={a.id}
-            className="flex items-center justify-between gap-3 px-6 py-3"
+            className="flex items-center justify-between gap-3 px-4 py-3 sm:px-6"
           >
             <div className="min-w-0">
               <p className="truncate text-sm font-medium text-ink">
@@ -44,11 +44,11 @@ export function BrokerOverview() {
                 {a.broker} · {maskClientCode(a.clientCode)}
               </p>
             </div>
-            <div className="flex items-center gap-3">
+            <div className="flex shrink-0 items-center gap-3">
               <span className="text-sm font-medium text-ink tabular-nums">
                 {formatCompactINR(a.equityValue)}
               </span>
-              <span className="w-28 text-right">
+              <span className="hidden w-28 text-right sm:inline">
                 <Badge tone={connectionTone[a.connectionStatus]} dot>
                   {connectionLabel[a.connectionStatus]}
                 </Badge>

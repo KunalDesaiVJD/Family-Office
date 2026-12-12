@@ -35,7 +35,7 @@ export default function LoginPage() {
                 type="email"
                 disabled
                 placeholder="you@vjdesai.com"
-                className="h-10 w-full rounded-lg border border-line bg-slate-50 px-3 text-sm text-ink placeholder:text-muted"
+                className="h-11 w-full rounded-lg border border-line bg-slate-50 px-3 text-base text-ink placeholder:text-muted sm:h-10 sm:text-sm"
               />
             </div>
             <div>
@@ -46,7 +46,7 @@ export default function LoginPage() {
                 type="password"
                 disabled
                 placeholder="••••••••"
-                className="h-10 w-full rounded-lg border border-line bg-slate-50 px-3 text-sm text-ink placeholder:text-muted"
+                className="h-11 w-full rounded-lg border border-line bg-slate-50 px-3 text-base text-ink placeholder:text-muted sm:h-10 sm:text-sm"
               />
             </div>
             <Button
