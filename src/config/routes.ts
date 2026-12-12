@@ -7,6 +7,7 @@ export const ROUTES = {
   dashboard: "/dashboard",
   family: "/family",
   brokerHub: "/broker-hub",
+  fundsRegister: "/funds-register",
   mutualFunds: "/mutual-funds",
   insuranceVault: "/insurance-vault",
   tallySync: "/tally-sync",
@@ -16,6 +17,7 @@ export const ROUTES = {
   documentVault: "/document-vault",
   workflowCentre: "/workflow-centre",
   adminSettings: "/admin-settings",
+  controlPanel: "/control-panel",
   masters: {
     familyMembers: "/masters/family-members",
     legalEntities: "/masters/legal-entities",

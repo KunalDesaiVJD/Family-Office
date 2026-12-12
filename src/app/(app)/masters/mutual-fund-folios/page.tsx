@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireFeature } from "@/lib/featureGate";
 import {
   MasterDataManager,
   type MasterColumn,
@@ -77,6 +78,8 @@ const detailFields: MasterDetailField[] = [
 ];
 
 export default function MutualFundFoliosMasterPage() {
+  // Archived module: 404 unless the mutualFunds flag is re-enabled.
+  requireFeature("mutualFunds");
   return (
     <MasterDataManager
       eyebrow="V J Desai Family · Master Data"

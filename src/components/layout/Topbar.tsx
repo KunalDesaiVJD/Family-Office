@@ -30,14 +30,14 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   const userInitials = initialsOf(userName);
 
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-line bg-white/80 px-4 backdrop-blur-md sm:px-6">
+    <header className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-6">
       {/* Mobile menu toggle */}
       <button
         onClick={onMenuClick}
-        className="flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink lg:hidden"
+        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink lg:hidden"
         aria-label="Open navigation"
       >
-        <Icon name="dashboard" size={18} />
+        <Icon name="menu" size={20} />
       </button>
 
       {/* Search */}

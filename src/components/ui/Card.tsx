@@ -25,11 +25,11 @@ export function Card({
 
   return (
     <section
-      className={`rounded-xl2 border border-line bg-white shadow-card ${className}`}
+      className={`min-w-0 rounded-xl2 border border-line bg-white shadow-card ${className}`}
     >
       {hasHeader && (
-        <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
-          <div>
+        <header className="flex flex-wrap items-start justify-between gap-3 border-b border-line px-4 py-4 sm:px-6">
+          <div className="min-w-0">
             {title && (
               <h3 className="text-sm font-semibold text-ink">{title}</h3>
             )}
@@ -40,7 +40,7 @@ export function Card({
           {action && <div className="shrink-0">{action}</div>}
         </header>
       )}
-      <div className={padded ? "p-6" : ""}>{children}</div>
+      <div className={padded ? "p-4 sm:p-6" : ""}>{children}</div>
     </section>
   );
 }

@@ -26,7 +26,8 @@ export type IconName =
   | "check"
   | "sync"
   | "external"
-  | "sparkle";
+  | "sparkle"
+  | "menu";
 
 type IconProps = SVGProps<SVGSVGElement> & {
   name: IconName;
@@ -128,6 +129,7 @@ const paths: Record<IconName, React.ReactNode> = {
     </>
   ),
   chevronDown: <path d="m6 9 6 6 6-6" />,
+  menu: <path d="M4 7h16M4 12h16M4 17h16" />,
   chevronRight: <path d="m9 6 6 6-6 6" />,
   plus: <path d="M12 5v14M5 12h14" />,
   download: (

@@ -9,13 +9,18 @@ The first version is for one family only, but all code, data structures, routes,
 This product consolidates:
 - Demat accounts
 - Broker balances (Angel funds / RMS)
-- Mutual funds
+- Angel One trading for every family account (all segments), placed only
+  through this portal via the office server
 - Tally balances
 - Insurance policies
 - Documents
 - Tax reports (FIFO capital gains)
 - Investment reconciliation
-- Future controlled trading
+- Own books and reports (contract notes, P&L, capital gains, charges) tied
+  to Angel's reports at year end
+- Tally vouchers generated and posted only through this software
+- Corporate actions (bonus, split) from a Trendlyne data subscription, applied
+  after user approval
 
 ## Out of Scope (current version)
 
@@ -32,17 +37,43 @@ data or feature flags:
 Both may return as optional future modules, but they must stay absent from the
 current product.
 
+**Mutual Funds is archived.** Its screens are hidden (feature flag
+`mutualFunds` off, routes return 404, no nav entry), but the schema, types and
+mock data stay dormant so it can return. Do not build new Mutual Funds features.
+
+Corporate-action tracking is a rules-based scheduled job, not an AI agent.
+
 ## Current Build Scope
 
-Build only the frontend foundation and mock-data dashboard first.
+The approved plan is "Family Wealth OS: Angel One trading and reporting plan"
+(Claude Doc, approved 12 Dec 2026), built in phases 0 to 7.
 
-Do not connect real broker APIs.
-Do not implement real trading.
-Do not store passwords.
-Do not create unsafe credential flows.
-Do not add live financial API calls.
-Do not add payment billing yet.
-Do not hardcode private financial credentials.
+Hosting: everything (portal, API, order worker, Postgres, Redis, vault) runs on
+the family's own physical office server. Angel One is called only from the
+office static IP (primary) and the second line (secondary). Remote users and
+the mobile web app reach the office server over VPN; no device ever calls
+Angel directly.
+
+Rules:
+- Broker API calls happen only in the backend (`apps/api`), never the browser.
+- Every order passes pre-trade checks and the control-panel approval rules,
+  and is written to an append-only order event log and the audit log.
+- Limit orders only (no market or IOC orders); respect Angel's order rate limit.
+- Before every buy, check Angel's live funds (getRMS); block only when Angel
+  lacks funds, and ask the user to report any deposit or withdrawal missing
+  from the Funds Register. Track every order until executed, rejected or
+  cancelled, and show a clear reason for each rejection.
+- Portal user passwords are stored only as salted hashes; 2FA is mandatory.
+  A portal user's own 2FA seed is stored only encrypted (AES-256-GCM) with a
+  key held in the office-server vault.
+- The one approved exception for broker secrets: each member's Angel API key,
+  MPIN and TOTP seed for the automatic morning login live only in the
+  encrypted vault on the office server. Never in git, the database, logs, the
+  browser or `.env` files.
+- Do not add payment billing yet.
+- Do not hardcode private financial credentials.
+- Tax policy: F&O, currency and commodity derivatives are business income;
+  everything else (delivery and intraday equity) is STCG/LTCG.
 
 ## Tech Stack
 
@@ -128,7 +159,7 @@ The current version has exactly these screens:
 - Dashboard
 - Family Members
 - Broker Hub
-- Mutual Funds
+- Funds Register (deposits into and withdrawals from Angel, checked against live funds)
 - Insurance Vault
 - Trade Import
 - Tax Centre
@@ -137,9 +168,11 @@ The current version has exactly these screens:
 - Document Vault
 - Workflow Centre
 - Admin Settings
+- Control Panel (roles, permissions and approval rules)
 - Master Data (collapsible group)
 
-There is no Bank Balances screen and no AI Desk screen — see "Out of Scope".
+There is no Bank Balances screen, no AI Desk screen and no visible Mutual Funds
+screen — see "Out of Scope".
 
 ## Component Rules
 
@@ -180,4 +213,5 @@ Never commit:
 - Personal documents
 - Production secrets
 
-Use `.env.example` only.
+Use `.env.example` only. Broker login secrets live only in the office-server
+vault (see "Current Build Scope").

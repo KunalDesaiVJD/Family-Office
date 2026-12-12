@@ -18,7 +18,8 @@ export interface NavSection {
  * the shared ROUTES constants so there is a single source of truth.
  *
  * Bank Balances and AI Desk are deliberately NOT in the navigation — both are
- * out of scope for the current V J Desai Family version. */
+ * out of scope for the current V J Desai Family version. Mutual Funds is
+ * archived (feature flag off): its routes are gated and hidden from nav. */
 export const navSections: NavSection[] = [
   {
     title: "Overview",
@@ -29,7 +30,7 @@ export const navSections: NavSection[] = [
     items: [
       { label: "Family Members", href: ROUTES.family, icon: "family" },
       { label: "Broker Hub", href: ROUTES.brokerHub, icon: "broker" },
-      { label: "Mutual Funds", href: ROUTES.mutualFunds, icon: "funds" },
+      { label: "Funds Register", href: ROUTES.fundsRegister, icon: "cash" },
       { label: "Insurance Vault", href: ROUTES.insuranceVault, icon: "insurance" },
     ],
   },
@@ -53,7 +54,6 @@ export const navSections: NavSection[] = [
       { label: "PAN Mapping", href: ROUTES.masters.panMapping, icon: "admin" },
       { label: "Broker Accounts", href: ROUTES.masters.brokerAccounts, icon: "broker" },
       { label: "Demat Accounts", href: ROUTES.masters.dematAccounts, icon: "funds" },
-      { label: "Mutual Fund Folios", href: ROUTES.masters.mutualFundFolios, icon: "funds" },
       { label: "Insurance Policies", href: ROUTES.masters.insurancePolicies, icon: "insurance" },
       { label: "Tally Companies", href: ROUTES.masters.tallyCompanies, icon: "tally" },
       { label: "Document Categories", href: ROUTES.masters.documentCategories, icon: "documents" },
@@ -61,8 +61,19 @@ export const navSections: NavSection[] = [
   },
   {
     title: "System",
-    items: [{ label: "Admin Settings", href: ROUTES.adminSettings, icon: "admin" }],
+    items: [
+      { label: "Admin Settings", href: ROUTES.adminSettings, icon: "admin" },
+      { label: "Control Panel", href: ROUTES.controlPanel, icon: "shield" },
+    ],
   },
 ];
 
 export const navItems: NavItem[] = navSections.flatMap((s) => s.items);
+
+/** Phone bottom tab bar: the screens used most on the move. "More" opens the full menu. */
+export const mobileTabs: NavItem[] = [
+  { label: "Home", href: ROUTES.dashboard, icon: "dashboard" },
+  { label: "Broker", href: ROUTES.brokerHub, icon: "broker" },
+  { label: "Funds", href: ROUTES.fundsRegister, icon: "cash" },
+  { label: "Approvals", href: ROUTES.workflowCentre, icon: "workflow" },
+];

@@ -33,8 +33,8 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-gradient-to-b from-sidebar-top via-sidebar-mid to-sidebar-bottom text-sidebar-text shadow-sidebar transition-transform duration-200 lg:translate-x-0 ${
-          mobileOpen ? "translate-x-0" : "-translate-x-full"
+        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:w-64 bg-gradient-to-b from-sidebar-top via-sidebar-mid to-sidebar-bottom text-sidebar-text transition-transform duration-200 lg:translate-x-0 lg:shadow-sidebar ${
+          mobileOpen ? "translate-x-0 shadow-sidebar" : "-translate-x-full"
         }`}
       >
         {/* Brand */}
@@ -98,7 +98,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                           <Link
                             href={item.href}
                             onClick={onClose}
-                            className={`group flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors ${
+                            className={`group flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm lg:min-h-0 transition-colors ${
                               active
                                 ? "bg-white/10 font-medium text-white ring-1 ring-inset ring-white/10"
                                 : "text-sidebar-text/70 hover:bg-white/5 hover:text-white"
