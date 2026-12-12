@@ -6,7 +6,8 @@ import type { FeatureFlagKey } from "@/types/tenant";
 // Balance and AI Desk modules are out of scope for the current version.
 export const DEFAULT_FEATURE_FLAGS: Record<FeatureFlagKey, boolean> = {
   brokerHub: true,
-  mutualFunds: true,
+  // Mutual Funds is archived: screens hidden, schema and data kept dormant.
+  mutualFunds: false,
   tallySync: true,
   insuranceVault: true,
   documentVault: true,

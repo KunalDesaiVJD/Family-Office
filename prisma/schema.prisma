@@ -4,9 +4,11 @@
 // - Every customer-owned table carries tenantId (+ a cascading Tenant relation).
 // - Every table has createdAt / updatedAt.
 // - Imported records carry externalSource + externalId.
-// - NO passwords, PINs, OTPs or TOTP secrets are stored anywhere.
-// - Broker credentials are NEVER stored — only an opaque credentialRef pointing
-//   at an external secrets vault.
+// - Portal user passwords are stored only as salted scrypt hashes
+//   (UserCredential). A user's own 2FA seed is stored only as AES-256-GCM
+//   ciphertext, keyed by a secret held in the office-server vault.
+// - Broker secrets (Angel API key, MPIN, TOTP seed) are NEVER stored in this
+//   database — only an opaque credentialRef pointing at the office-server vault.
 // - Reference tables (Role, Permission, Instrument, SubscriptionPlan) are
 //   platform-owned and therefore have no tenantId.
 
@@ -228,6 +230,48 @@ enum BillingCycle {
   ANNUAL
 }
 
+// Trading segments the control panel can grant per user / account.
+enum TradingSegment {
+  EQUITY_CASH
+  EQUITY_DERIVATIVES
+  CURRENCY_DERIVATIVES
+  COMMODITY
+}
+
+// What an approval policy does to an order that matches it.
+enum ApprovalRequirement {
+  AUTO_APPROVE
+  ONE_CHECKER
+  TWO_CHECKERS
+  BLOCK
+}
+
+// Where an order status change came from.
+enum OrderEventSource {
+  PORTAL
+  BROKER
+  SYSTEM
+}
+
+enum OpeningPositionStatus {
+  DRAFT
+  APPROVED
+  LOCKED
+}
+
+enum CorporateActionKind {
+  BONUS
+  SPLIT
+}
+
+enum CorporateActionStatus {
+  PENDING
+  DEFERRED
+  APPROVED
+  APPLIED
+  REJECTED
+}
+
 // ---------------------------------------------------------------------------
 // Platform reference tables (no tenantId)
 // ---------------------------------------------------------------------------
@@ -285,20 +329,21 @@ model RolePermission {
 }
 
 model Instrument {
-  id             String            @id @default(cuid())
-  symbol         String            @unique
-  name           String
-  type           InstrumentType    @default(EQUITY)
-  exchange       String?
-  isin           String?
-  sector         String?
-  externalSource String?
-  externalId     String?
-  holdings       HoldingSnapshot[]
-  orders         Order[]
-  trades         Trade[]
-  createdAt      DateTime          @default(now())
-  updatedAt      DateTime          @updatedAt
+  id               String                    @id @default(cuid())
+  symbol           String                    @unique
+  name             String
+  type             InstrumentType            @default(EQUITY)
+  exchange         String?
+  isin             String?
+  sector           String?
+  externalSource   String?
+  externalId       String?
+  holdings         HoldingSnapshot[]
+  orders           Order[]
+  trades           Trade[]
+  corporateActions CorporateActionProposal[]
+  createdAt        DateTime                  @default(now())
+  updatedAt        DateTime                  @updatedAt
 }
 
 // ---------------------------------------------------------------------------
@@ -339,6 +384,13 @@ model Tenant {
   approvals                Approval[]
   auditLogs                AuditLog[]
   featureFlags             FeatureFlag[]
+  userCredentials          UserCredential[]
+  userSessions             UserSession[]
+  permissionGrants         PermissionGrant[]
+  approvalPolicies         ApprovalPolicy[]
+  orderEvents              OrderEvent[]
+  openingPositions         OpeningPosition[]
+  corporateActions         CorporateActionProposal[]
 
   @@index([slug])
 }
@@ -357,12 +409,15 @@ model User {
   role           Role       @relation(fields: [roleId], references: [id])
   status         UserStatus @default(ACTIVE)
   lastActiveAt   DateTime?
-  // Identity only — authentication is delegated to an external provider.
-  // No passwords, PINs, OTPs or TOTP secrets are ever stored here.
+  // Identity only. Password hash and 2FA seed live in UserCredential.
   externalSource String?
   externalId     String?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
+
+  credential       UserCredential?
+  sessions         UserSession[]
+  permissionGrants PermissionGrant[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -469,6 +524,9 @@ model BrokerAccount {
   holdingSnapshots HoldingSnapshot[]
   orders           Order[]
   trades           Trade[]
+  permissionGrants PermissionGrant[]
+  approvalPolicies ApprovalPolicy[]
+  openingPositions OpeningPosition[]
 
   @@index([tenantId])
   @@index([memberId])
@@ -701,6 +759,7 @@ model Order {
   updatedAt       DateTime      @updatedAt
 
   trades Trade[]
+  events OrderEvent[]
 
   @@index([tenantId])
   @@index([brokerAccountId])
@@ -737,17 +796,17 @@ model Trade {
 // ---------------------------------------------------------------------------
 
 model ReconciliationRun {
-  id             String                    @id @default(cuid())
+  id             String                  @id @default(cuid())
   tenantId       String
-  tenant         Tenant                    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant         Tenant                  @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   source         String
-  status         ReconciliationRunStatus   @default(RUNNING)
-  startedAt      DateTime                  @default(now())
+  status         ReconciliationRunStatus @default(RUNNING)
+  startedAt      DateTime                @default(now())
   completedAt    DateTime?
-  exceptionCount Int                       @default(0)
+  exceptionCount Int                     @default(0)
   note           String?
-  createdAt      DateTime                  @default(now())
-  updatedAt      DateTime                  @updatedAt
+  createdAt      DateTime                @default(now())
+  updatedAt      DateTime                @updatedAt
 
   exceptions ReconciliationException[]
 
@@ -814,6 +873,10 @@ model AuditLog {
   entity    String
   detail    String?
   ipAddress String?
+  // Tamper evidence: hash = sha256(prevHash + canonical row). Any edit to an
+  // earlier row breaks every later hash.
+  prevHash  String?
+  hash      String?
   // Business event time — may differ from the row-insert createdAt.
   timestamp DateTime @default(now())
   createdAt DateTime @default(now())
@@ -836,4 +899,186 @@ model FeatureFlag {
 
   @@unique([tenantId, key])
   @@index([tenantId])
+}
+
+// ---------------------------------------------------------------------------
+// Portal authentication (password + mandatory 2FA)
+// ---------------------------------------------------------------------------
+
+model UserCredential {
+  id                String    @id @default(cuid())
+  tenantId          String
+  tenant            Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId            String    @unique
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // scrypt$N$r$p$salt$hash — never the plain password.
+  passwordHash      String
+  passwordUpdatedAt DateTime  @default(now())
+  // AES-256-GCM ciphertext of the user's own 2FA seed (portal login only).
+  totpSecretEnc     String?
+  totpEnabledAt     DateTime?
+  failedAttempts    Int       @default(0)
+  lockedUntil       DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([tenantId])
+}
+
+model UserSession {
+  id        String    @id @default(cuid())
+  tenantId  String
+  tenant    Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // sha256 of the session token; the token itself only lives in the cookie.
+  tokenHash String    @unique
+  mfaPassed Boolean   @default(false)
+  expiresAt DateTime
+  revokedAt DateTime?
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([tenantId])
+  @@index([userId])
+}
+
+// ---------------------------------------------------------------------------
+// Control panel: who may do what, and which orders need approval
+// ---------------------------------------------------------------------------
+
+// One grant = what a user may do on one broker account (or all accounts when
+// brokerAccountId is null) in one segment (or all segments when null).
+model PermissionGrant {
+  id               String          @id @default(cuid())
+  tenantId         String
+  tenant           Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId           String
+  user             User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  brokerAccountId  String?
+  brokerAccount    BrokerAccount?  @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  segment          TradingSegment?
+  canCreate        Boolean         @default(false)
+  canApprove       Boolean         @default(false)
+  canModify        Boolean         @default(false)
+  canCancel        Boolean         @default(false)
+  maxOrderValue    Decimal?        @db.Decimal(18, 2)
+  maxDailyTurnover Decimal?        @db.Decimal(18, 2)
+  // "HH:MM" IST window; null = exchange hours.
+  windowStart      String?
+  windowEnd        String?
+  active           Boolean         @default(true)
+  createdById      String?
+  approvedById     String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([tenantId])
+  @@index([userId])
+  @@index([brokerAccountId])
+}
+
+// Ordered rules: the first active policy (lowest priority number) that matches
+// an order decides its approval requirement.
+model ApprovalPolicy {
+  id              String              @id @default(cuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name            String
+  priority        Int
+  brokerAccountId String?
+  brokerAccount   BrokerAccount?      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  segment         TradingSegment?
+  minOrderValue   Decimal?            @db.Decimal(18, 2)
+  requirement     ApprovalRequirement
+  active          Boolean             @default(true)
+  createdById     String?
+  approvedById    String?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([tenantId])
+  @@index([brokerAccountId])
+}
+
+// ---------------------------------------------------------------------------
+// Order lifecycle, opening positions, corporate actions
+// ---------------------------------------------------------------------------
+
+// Append-only: one row per order status change. Never updated or deleted.
+model OrderEvent {
+  id         String           @id @default(cuid())
+  tenantId   String
+  tenant     Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  orderId    String
+  order      Order            @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  fromStatus OrderStatus?
+  toStatus   OrderStatus
+  source     OrderEventSource
+  actorId    String?
+  detail     Json?
+  occurredAt DateTime         @default(now())
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  @@index([tenantId])
+  @@index([orderId])
+}
+
+// Holdings entered by hand before go-live (as at 31 March), one row per lot,
+// so FIFO cost is right for shares bought before the imported history starts.
+model OpeningPosition {
+  id              String                @id @default(cuid())
+  tenantId        String
+  tenant          Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount         @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  symbol          String
+  isin            String?
+  segment         TradingSegment        @default(EQUITY_CASH)
+  quantity        Decimal               @db.Decimal(20, 4)
+  costPerUnit     Decimal               @db.Decimal(18, 4)
+  acquiredOn      DateTime
+  asOfDate        DateTime
+  status          OpeningPositionStatus @default(DRAFT)
+  enteredById     String?
+  approvedById    String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  @@index([tenantId])
+  @@index([brokerAccountId])
+}
+
+// A bonus or split detected from the corporate-action feed, waiting for a user
+// to approve (or defer) before it changes holdings and FIFO lots.
+model CorporateActionProposal {
+  id             String                @id @default(cuid())
+  tenantId       String
+  tenant         Tenant                @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  instrumentId   String?
+  instrument     Instrument?           @relation(fields: [instrumentId], references: [id])
+  symbol         String
+  isin           String?
+  kind           CorporateActionKind
+  // Bonus a:b = b new shares for every a held. Split a:b = a old become b new.
+  ratioFrom      Int
+  ratioTo        Int
+  exDate         DateTime
+  recordDate     DateTime?
+  status         CorporateActionStatus @default(PENDING)
+  deferredUntil  DateTime?
+  decidedById    String?
+  decidedAt      DateTime?
+  appliedAt      DateTime?
+  externalSource String?
+  externalId     String?
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+
+  @@unique([tenantId, externalSource, externalId])
+  @@index([tenantId])
+  @@index([instrumentId])
 }

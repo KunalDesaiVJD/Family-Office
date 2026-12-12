@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { requireFeature } from "@/lib/featureGate";
 
 import {
   PageHeader,
@@ -97,6 +98,8 @@ const columns: DataTableColumn<MutualFundFolio>[] = [
 ];
 
 export default function MutualFundsPage() {
+  // Archived module: 404 unless the mutualFunds flag is re-enabled.
+  requireFeature("mutualFunds");
   const folios = mutualFundFolios;
 
   const folioCount = folios.length;

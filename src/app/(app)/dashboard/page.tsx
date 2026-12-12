@@ -140,7 +140,7 @@ export default function DashboardPage() {
           title="Financial Position"
           description="Consolidated across all members, entities and connected accounts."
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           <MetricCard
             emphasis
             href="/broker-hub"
@@ -149,15 +149,6 @@ export default function DashboardPage() {
             delta={{ value: "1.24%", direction: "up" }}
             sublabel="6 broker accounts"
             icon={<Icon name="broker" size={18} />}
-          />
-          <MetricCard
-            emphasis
-            href="/mutual-funds"
-            label="Mutual Fund Value"
-            value={formatCompactINR(m.mutualFundValue)}
-            delta={{ value: "0.62%", direction: "up" }}
-            sublabel="7 folios via SMC"
-            icon={<Icon name="funds" size={18} />}
           />
           <MetricCard
             emphasis

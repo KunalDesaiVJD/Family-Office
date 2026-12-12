@@ -15,6 +15,8 @@ export interface Env {
   port: number;
   frontendUrls: string[];
   internalApiKey: string;
+  /** base64 32-byte key (from the office-server vault) sealing portal 2FA seeds. */
+  authEncryptionKey: string;
   angel: AngelConfig;
 }
 
@@ -40,6 +42,7 @@ export function loadEnv(): Env {
       process.env.FRONTEND_URL ?? "http://localhost:3000",
     ),
     internalApiKey: process.env.INTERNAL_API_KEY ?? "",
+    authEncryptionKey: process.env.AUTH_ENCRYPTION_KEY ?? "",
     angel: {
       baseUrl,
       apiKey,
@@ -55,6 +58,7 @@ export function publicConfig(env: Env) {
   return {
     readOnlyMode: env.angel.readOnlyMode,
     angelConfigured: env.angel.configured,
+    portalLoginConfigured: Boolean(env.authEncryptionKey),
     tradingEnabled: false,
   };
 }

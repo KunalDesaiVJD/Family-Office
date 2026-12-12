@@ -2,7 +2,6 @@ import type { NetWorthPoint, AllocationSlice } from "@/types/portfolio";
 import type { ModuleReadinessItem } from "@/types/insight";
 import { familyMembers } from "./mockFamily";
 import { brokerAccounts } from "./mockBrokerAccounts";
-import { mutualFundFolios } from "./mockMutualFunds";
 import { insurancePolicies, premiumsDueSoon } from "./mockInsurance";
 import { reconciliationExceptions, tallyCompanies } from "./mockTally";
 import { TOTAL_DOCUMENTS } from "./mockDocuments";
@@ -22,7 +21,6 @@ const sum = <T>(rows: readonly T[], pick: (row: T) => number): number =>
 const consolidatedNetWorth = sum(familyMembers, (m) => m.netWorth);
 const totalListedEquity = sum(brokerAccounts, (a) => a.equityValue);
 const brokerCash = sum(brokerAccounts, (a) => a.cashBalance);
-const mutualFundValue = sum(mutualFundFolios, (f) => f.currentValue);
 const insuranceCover = sum(insurancePolicies, (p) => p.sumAssured);
 
 const openExceptions = reconciliationExceptions.filter(
@@ -36,7 +34,6 @@ const premiumsDueAmount = sum(premiumsDueSoon, (p) => p.annualPremium);
 export interface DashboardMetrics {
   consolidatedNetWorth: number;
   totalListedEquity: number;
-  mutualFundValue: number;
   insuranceCover: number;
   /** Broker cash from Angel funds / RMS — not a bank balance. */
   brokerCash: number;
@@ -49,7 +46,6 @@ export interface DashboardMetrics {
 export const dashboardMetrics: DashboardMetrics = {
   consolidatedNetWorth,
   totalListedEquity,
-  mutualFundValue,
   insuranceCover,
   brokerCash,
   openExceptions,
@@ -71,7 +67,6 @@ export const netWorthTrend: NetWorthPoint[] = [
 
 export const allocation: AllocationSlice[] = [
   { label: "Listed Equity", value: totalListedEquity, color: "#2563eb" },
-  { label: "Mutual Funds", value: mutualFundValue, color: "#1e40af" },
   { label: "Broker Cash", value: brokerCash, color: "#10b981" },
   { label: "Real Estate", value: 360_000_000, color: "#13284c" },
   { label: "Unlisted / PE", value: 168_800_000, color: "#f59e0b" },
@@ -87,17 +82,6 @@ export const moduleReadiness: ModuleReadinessItem[] = [
     href: "/broker-hub",
     meta: `${brokerAccounts.length} accounts · ₹${(brokerCash / 1_00_00_000).toFixed(2)} Cr cash`,
     icon: "broker",
-    progress: 100,
-  },
-  {
-    key: "mutual-funds",
-    title: "Mutual Funds",
-    description:
-      "Folio-level holdings, NAV and XIRR across AMCs, transacted through SMC.",
-    status: "live",
-    href: "/mutual-funds",
-    meta: `${mutualFundFolios.length} folios via SMC`,
-    icon: "funds",
     progress: 100,
   },
   {

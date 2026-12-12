@@ -67,7 +67,7 @@ const approvalRequests: ApprovalRequest[] = [
   {
     id: "apr_5004",
     tenantId: TENANT_ID,
-    request: "Mutual fund redemption request",
+    request: "F&O order above approval threshold",
     entity: "V J Desai Ventures Pvt Ltd",
     requestedBy: "Kunal Desai",
     amount: 12_000_000,
@@ -103,7 +103,7 @@ const auditLog: AuditLogEntry[] = [
     actor: "Vijay Desai",
     action: "Approval approved",
     entity: "V J Desai Ventures Pvt Ltd",
-    detail: "Mutual fund redemption approved under maker-checker control",
+    detail: "F&O order approved under maker-checker control",
     timestamp: "2026-07-10T16:18:00+05:30",
     ipAddress: "103.21.58.09",
   },

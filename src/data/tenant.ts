@@ -16,7 +16,7 @@ export const tenant: Tenant = {
   onboardedAt: "2025-11-02",
   featureFlags: {
     brokerHub: true,
-    mutualFunds: true,
+    mutualFunds: false,
     tallySync: true,
     insuranceVault: true,
     taxCentre: true,
