@@ -107,6 +107,7 @@ personal documents). Findings that matter for the importers:
   tab bar. Checked on iPhone 14 and Pixel 7 emulation with no horizontal
   overflow.
 - Tests: 55 passing (vitest). Lint and build clean.
+- Vercel production deploy of the merged PR succeeded (familyoffice-ten).
 
 ## 6. Next work, in order
 
@@ -135,4 +136,3 @@ personal documents). Findings that matter for the importers:
 - Dark vs light theme for the Dhan screens.
 - Trendlyne API key (to the vault).
 - Confirm with Angel the single-IP registration for all 11 accounts.
-- Verify the Vercel production deploy of the merged PR.
