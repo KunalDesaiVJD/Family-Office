@@ -11,7 +11,7 @@ export const TAX_FILTER_KEYS = ["fy", "owner", "pan", "broker", "client", "symbo
 export type TaxFilterKey = (typeof TAX_FILTER_KEYS)[number];
 export type TaxFilters = Partial<Record<TaxFilterKey, string>>;
 
-export const TAX_PAGE_ROWS = 100;
+export const TAX_PAGE_ROWS = 50;
 export const TAX_MAX_ROWS = 5000;
 
 export interface RealisedSummaryRow {
@@ -22,7 +22,22 @@ export interface RealisedSummaryRow {
   count: number;
 }
 
+/** One member's realised result for the filtered period, by tax head. */
+export interface MemberTaxRow {
+  id: string;
+  owner: string;
+  pan: string;
+  stcg: number;
+  ltcg: number;
+  intraday: number;
+  business: number;
+  charges: number;
+  total: number;
+  lots: number;
+}
+
 export interface TaxView {
+  memberSummary: MemberTaxRow[];
   hasData: boolean;
   kpi: { realised: number; stcg: number; ltcg: number; charges: number; unrealised: number; openLots: number; closedLots: number };
   options: Record<TaxFilterKey, string[]>;
@@ -88,7 +103,17 @@ export function buildTaxView(
   let ltcg = 0;
   let charges = 0;
   const summary = new Map<string, RealisedSummaryRow>();
+  const members = new Map<string, MemberTaxRow>();
   for (const l of closed) {
+    const m = members.get(l.accountOwner) ?? { id: l.accountOwner, owner: l.accountOwner, pan: l.panId, stcg: 0, ltcg: 0, intraday: 0, business: 0, charges: 0, total: 0, lots: 0 };
+    if (l.gainType === "STCG") m.stcg += l.realisedGainLoss;
+    else if (l.gainType === "LTCG") m.ltcg += l.realisedGainLoss;
+    else if (l.gainType === "INTRADAY") m.intraday += l.realisedGainLoss;
+    else if (l.gainType === "FNO") m.business += l.realisedGainLoss;
+    m.charges += l.allocatedBuyCharges + l.allocatedSellCharges;
+    m.total += l.realisedGainLoss;
+    m.lots += 1;
+    members.set(l.accountOwner, m);
     realised += l.realisedGainLoss;
     charges += l.allocatedBuyCharges + l.allocatedSellCharges;
     if (l.gainType === "STCG") stcg += l.realisedGainLoss;
@@ -119,6 +144,7 @@ export function buildTaxView(
 
   return {
     hasData: cl.length > 0 || ol.length > 0,
+    memberSummary: [...members.values()].sort((a, b) => a.owner.localeCompare(b.owner)),
     kpi: { realised, stcg, ltcg, charges, unrealised, openLots: open.length, closedLots: closed.length },
     options,
     realisedSummary: [...summary.values()].sort((a, b) => a.financialYear.localeCompare(b.financialYear)),

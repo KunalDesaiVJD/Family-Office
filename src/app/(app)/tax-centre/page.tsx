@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { Button, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ROUTES } from "@/config/routes";
-import { TaxCentreClient } from "@/components/tax/TaxCentreClient";
+import { TaxCentreClient, type TaxTab } from "@/components/tax/TaxCentreClient";
 import { BrokerPnlPanel } from "@/components/tax/BrokerPnlPanel";
 import { getPortfolioData, listImportBatches } from "@/server/data/portfolio";
 import { getPnlStatements } from "@/server/data/brokerStatements";
@@ -23,6 +23,13 @@ export default async function TaxCentrePage({
     searchParams,
   ]);
   const { filters, limit } = parseTaxParams(sp);
+  // The year defaults to the latest one with a sale; "all" shows every year.
+  if (!sp.fy) {
+    const latest = ledger.closedLots.map((l) => l.financialYear).sort().at(-1);
+    if (latest) filters.fy = latest;
+  }
+  const tabs: TaxTab[] = ["summary", "realised", "unrealised", "lots", "trades", "reports"];
+  const tab = tabs.find((t) => t === sp.tab) ?? "summary";
   const view = buildTaxView(
     { closedLots: ledger.closedLots, openLots: ledger.openLots, holdings: ledger.accountHoldings, trades },
     filters,
@@ -33,29 +40,26 @@ export default async function TaxCentrePage({
     .reduce((sum, b) => sum + Math.max(b.invalidRows + b.duplicateRows, b.totalRows - b.importedRows), 0);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <PageHeader
         eyebrow="V J Desai Family · Operations"
         title="Tax Centre"
-        description="FIFO capital-gains computation across every PAN and Angel account. Prepared for internal review and CA verification."
+        description="FIFO capital gains for every member and PAN: STCG and LTCG on equity, intraday as speculative, F&O as business income."
         actions={
-          <div className="flex flex-wrap gap-2">
+          <>
             <Button variant="outline" href={ROUTES.taxImports} leftIcon={<Icon name="download" size={16} />}>
-              Historical Trade Import
+              Import trades
             </Button>
             <Button variant="outline" href={ROUTES.reconciliation} leftIcon={<Icon name="sync" size={16} />}>
-              Reconciliation Centre
+              Reconciliation
             </Button>
-            <Button variant="ghost" href={ROUTES.documentVault} leftIcon={<Icon name="documents" size={16} />}>
-              Document Vault
-            </Button>
-          </div>
+          </>
         }
       />
 
-      <TaxCentreClient view={view} filters={filters} batches={batches} pendingReview={pendingReview} />
+      <TaxCentreClient tab={tab} view={view} filters={filters} batches={batches} pendingReview={pendingReview} />
 
-      <BrokerPnlPanel statements={angelPnl.statements} realised={angelPnl.realised} dividends={angelPnl.dividends} />
+      {tab === "summary" && <BrokerPnlPanel statements={angelPnl.statements} realised={angelPnl.realised} dividends={angelPnl.dividends} />}
     </div>
   );
 }
