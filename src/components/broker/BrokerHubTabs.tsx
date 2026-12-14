@@ -16,6 +16,7 @@ import {
   formatINR,
   formatNumber,
   formatPercent,
+  formatDate,
   formatDateTime,
   maskClientCode,
 } from "@/lib/format";
@@ -107,7 +108,9 @@ const tradeCols: DataTableColumn<AngelTrade>[] = [
   { key: "quantity", header: "Qty", align: "right", render: (_v, r) => numCell(r.quantity) },
   { key: "price", header: "Price", align: "right", render: (_v, r) => inr(r.price) },
   { key: "value", header: "Value", align: "right", render: (_v, r) => inr(r.value) },
-  { key: "time", header: "Time", render: (_v, r) => muted(formatDateTime(r.time)) },
+  { key: "charges", header: "Charges", align: "right", render: (_v, r) => (r.charges ? inr(r.charges) : muted("—")) },
+  { key: "time", header: "Time", render: (_v, r) => muted(r.hasTime === false ? formatDate(r.time) : formatDateTime(r.time)) },
+  { key: "source", header: "Source", render: (_v, r) => (r.source ? <Badge tone="neutral">{r.source}</Badge> : muted("—")) },
 ];
 
 const positionCols: DataTableColumn<AngelPosition>[] = [
@@ -122,7 +125,7 @@ const positionCols: DataTableColumn<AngelPosition>[] = [
 
 const ledgerCols: DataTableColumn<AngelLedgerEntry>[] = [
   { key: "account", header: "Account", render: (_v, r) => strong(r.account) },
-  { key: "date", header: "Date", render: (_v, r) => muted(r.date) },
+  { key: "date", header: "Date", render: (_v, r) => muted(formatDate(r.date)) },
   { key: "particulars", header: "Particulars", render: (_v, r) => <span className="text-ink">{r.particulars}</span> },
   { key: "voucher", header: "Voucher", render: (_v, r) => <Badge tone="neutral">{r.voucher}</Badge> },
   { key: "debit", header: "Debit", align: "right", render: (_v, r) => <span className="tabular-nums text-ink">{r.debit ? formatINR(r.debit) : "—"}</span> },
