@@ -47,9 +47,11 @@ export function LoginForm() {
         <div className="space-y-2 text-sm text-ink">
           <p className="font-medium">Set up two-factor authentication</p>
           <p className="text-muted">
-            Add this key to Google Authenticator or Microsoft Authenticator (choose &quot;Enter a setup key&quot;,
-            time-based), then enter the 6-digit code it shows.
+            Scan this QR code with Google Authenticator or Microsoft Authenticator, then enter the 6-digit code it shows.
           </p>
+          {/* eslint-disable-next-line @next/next/no-img-element -- inline data URL generated on the server */}
+          <img src={state.qr} alt="QR code for your authenticator app" width={208} height={208} className="mx-auto rounded-lg border border-line bg-white p-2" />
+          <p className="text-muted">Can&apos;t scan? Choose &quot;Enter a setup key&quot; (time-based) and type this key:</p>
           <p className="break-all rounded-lg bg-slate-50 px-3 py-2 font-mono text-sm tracking-wider">{state.secret}</p>
           <a href={state.uri} className="text-sm text-brand-blue underline">Open in an authenticator app on this phone</a>
         </div>

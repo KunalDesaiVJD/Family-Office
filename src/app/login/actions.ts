@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
+import QRCode from "qrcode";
 
 import { appendAudit } from "@/lib/auditChain";
 import { getDb } from "@/server/db";
@@ -18,7 +19,7 @@ import { loginTenantSlug } from "@/server/tenant";
 export type LoginState =
   | { step: "password"; error?: string; email?: string }
   | { step: "verify"; error?: string }
-  | { step: "enrol"; secret: string; uri: string; error?: string };
+  | { step: "enrol"; secret: string; uri: string; qr: string; error?: string };
 
 const NOT_READY = "Sign-in is not set up on this server yet.";
 
@@ -52,7 +53,10 @@ async function submitPassword(form: FormData): Promise<LoginState> {
 
   const enrolment = await auth.beginEnrolment(result.token);
   if (!enrolment) return { step: "password", error: "Could not start 2FA set-up. Sign in again." };
-  return { step: "enrol", secret: enrolment.secret, uri: enrolment.uri };
+  // QR drawn here on the server: the 2FA key never goes to an outside service.
+  const svg = await QRCode.toString(enrolment.uri, { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+  const qr = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  return { step: "enrol", secret: enrolment.secret, uri: enrolment.uri, qr };
 }
 
 async function submitCode(prev: LoginState, form: FormData): Promise<LoginState> {
