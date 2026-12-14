@@ -21,6 +21,9 @@ import { ROUTES } from "@/config/routes";
 import { isDatabaseConfigured } from "@/server/db";
 import { getDashboardData } from "@/server/data/dashboard";
 import { getPortfolioData, getReconciliation, listImportBatches } from "@/server/data/portfolio";
+import { HomeLive } from "@/components/dashboard/HomeLive";
+import { requireSession } from "@/server/auth/session";
+import { getMarketData, type MarketData } from "@/server/data/market";
 
 const importStatusLabel: Record<string, string> = {
   uploaded: "Uploaded",
@@ -51,11 +54,15 @@ function SectionHeading({
 }
 
 export default async function DashboardPage() {
-  const [d, { ledger }, recon, batches] = await Promise.all([
+  const { user, tenant } = await requireSession();
+  const emptyMarket: MarketData = { indices: [], watchlist: [], holdings: [], positions: [], quotesUpdatedAt: null };
+  const [d, { ledger }, recon, batches, market] = await Promise.all([
     getDashboardData(),
     getPortfolioData(),
     getReconciliation(),
     listImportBatches(),
+    // Live prices need the database; the page still renders without them.
+    isDatabaseConfigured() ? getMarketData(tenant.id, user.id).catch(() => emptyMarket) : emptyMarket,
   ]);
   const m = d.metrics;
   const health = getConnectorHealth({
@@ -80,49 +87,29 @@ export default async function DashboardPage() {
 
   return (
     <div className="space-y-12">
-      <PageHeader
-        eyebrow="V J Desai Family · Command Centre"
-        title="Consolidated Dashboard"
-        description="A single, institution-grade view of the family's wealth across brokers, funds, Tally, insurance and operations."
-        actions={
-          <>
-            <Button variant="outline" size="md" leftIcon={<Icon name="download" size={16} />}>
-              Export
-            </Button>
-            <Button variant="primary" size="md" leftIcon={<Icon name="sync" size={16} />}>
-              Sync all
-            </Button>
-          </>
-        }
+      <HomeLive
+        firstName={user.name.split(/\s+/)[0] ?? ""}
+        holdings={market.holdings}
+        watchlist={market.watchlist}
+        indices={market.indices}
+        accounts={d.brokerAccounts.map((a) => ({ id: a.id, owner: a.ownerName, clientCode: a.clientCode, equity: a.equityValue, cash: a.cashBalance }))}
+        syncedValue={m.consolidatedNetWorth}
       />
 
       <ConnectorStatusBanner health={health} />
 
-      {/* Tier 1 — net worth hero + allocation */}
       <div className="grid gap-6 xl:grid-cols-3">
-        <Card className="xl:col-span-2">
-          <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <p className="text-[12px] font-medium text-muted">
-                Consolidated Net Worth
-              </p>
-              <p className="mt-3 text-display font-semibold tabular-nums text-ink sm:text-display-lg">
-                {formatCompactINR(m.consolidatedNetWorth)}
-              </p>
-              <p className="mt-3 text-sm text-muted">Listed equity plus broker cash across {d.brokerAccounts.length} broker accounts.</p>
-            </div>
-            <div className="rounded-2xl bg-slate-900/[0.035] px-5 py-4 sm:text-right">
-              <p className="text-xs text-muted">Full amount</p>
-              <p className="mt-1 text-sm font-medium text-ink tabular-nums">
-                {formatINR(m.consolidatedNetWorth)}
-              </p>
-              <p className="mt-2 text-xs text-muted">{d.lastSyncedAt ? `As of ${formatDateTime(d.lastSyncedAt)}` : "No sync recorded yet"}</p>
-            </div>
-          </div>
-        </Card>
-
-        <Card title="Asset Allocation" description="By asset class">
+        <Card title="Asset allocation" description={d.lastSyncedAt ? `By asset class · as of ${formatDateTime(d.lastSyncedAt)}` : "By asset class"}>
           <AllocationPanel allocation={d.allocation} />
+        </Card>
+        <Card
+          className="xl:col-span-2"
+          title="Broker accounts"
+          description={`Equity value and connection health · Last synced ${d.lastSyncedAt ? formatDateTime(d.lastSyncedAt) : "never"}`}
+          action={<Button variant="ghost" size="sm" href="/broker-hub">Open Broker Hub</Button>}
+          padded={false}
+        >
+          <BrokerOverview brokerAccounts={d.brokerAccounts} />
         </Card>
       </div>
 
@@ -269,19 +256,6 @@ export default async function DashboardPage() {
           description="Live snapshots that link through to each operating module."
         />
         <div className="grid gap-6 lg:grid-cols-2">
-          <Card
-            title="Broker Account Overview"
-            description={`Equity value and connection health · Last synced ${d.lastSyncedAt ? formatDateTime(d.lastSyncedAt) : "never"}`}
-            action={
-              <Button variant="ghost" size="sm" href="/broker-hub">
-                Open Broker Hub
-              </Button>
-            }
-            padded={false}
-          >
-            <BrokerOverview brokerAccounts={d.brokerAccounts} />
-          </Card>
-
           <Card
             title="Operational Exceptions"
             description="Highest-priority open items flagged for review."

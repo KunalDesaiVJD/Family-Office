@@ -7,6 +7,9 @@ import { ROUTES } from "@/config/routes";
 import { formatDate, formatINR, formatNumber } from "@/lib/format";
 import { requireSession } from "@/server/auth/session";
 import { getStockView, listHeldStocks, type StockLotRow, type StockTradeRow } from "@/server/data/stockView";
+import { getMarketData } from "@/server/data/market";
+import { pct, signed, tone } from "@/components/trading/terminal/format";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Stock View" };
 
@@ -39,9 +42,26 @@ const lotColumns: DataTableColumn<StockLotRow>[] = [
 ];
 
 export default async function StockViewPage({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
-  await requireSession();
+  const { user, tenant } = await requireSession();
   const { s } = await searchParams;
-  const [held, view] = await Promise.all([listHeldStocks(), s ? getStockView(s) : Promise.resolve(null)]);
+  const [held, view, market] = await Promise.all([
+    listHeldStocks(),
+    s ? getStockView(s) : Promise.resolve(null),
+    s ? Promise.resolve(null) : getMarketData(tenant.id, user.id).catch(() => null),
+  ]);
+  // Family holdings at the latest Angel prices, one row per share across all demats.
+  const bySymbol = new Map<string, { symbol: string; quantity: number; current: number; invested: number; accounts: Set<string> }>();
+  for (const h of market?.holdings ?? []) {
+    const row = bySymbol.get(h.symbol) ?? { symbol: h.symbol, quantity: 0, current: 0, invested: 0, accounts: new Set<string>() };
+    row.quantity += h.quantity;
+    row.current += h.current;
+    row.invested += h.invested;
+    row.accounts.add(h.account);
+    bySymbol.set(h.symbol, row);
+  }
+  const family = [...bySymbol.values()].sort((a, b) => b.current - a.current);
+  const familyValue = family.reduce((t, r) => t + r.current, 0);
+  const familyCost = family.reduce((t, r) => t + r.invested, 0);
   const base = view?.base ?? "";
 
   return (
@@ -56,7 +76,33 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
         <StockPicker held={held} current={base} />
       </Card>
 
-      {!view && <EmptyState title="Choose a stock" description="Pick one the family holds, or search any NSE or BSE share to buy it across accounts." />}
+      {!view && family.length > 0 && (
+        <Card padded={false} title="Family holdings" description={`${family.length} shares across every demat · ${formatINR(familyValue)} at Angel prices · gain ${signed(familyValue - familyCost)}${familyCost ? ` (${pct(((familyValue - familyCost) / familyCost) * 100)})` : ""}`}>
+          <ul className="divide-y divide-line">
+            {family.map((r) => (
+              <li key={r.symbol}>
+                <Link href={`${ROUTES.stockView}?s=${encodeURIComponent(r.symbol)}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-raised sm:px-7">
+                  <span className="min-w-0">
+                    <span className="block truncate text-[15px] font-semibold text-ink">{r.symbol}</span>
+                    <span className="block text-xs text-muted">
+                      {formatNumber(r.quantity)} shares · {r.accounts.size} {r.accounts.size === 1 ? "account" : "accounts"}
+                    </span>
+                  </span>
+                  <span className="shrink-0 text-right tabular-nums">
+                    <span className="block text-[15px] font-semibold text-ink">{formatINR(r.current)}</span>
+                    <span className={`text-xs font-medium ${tone(r.current - r.invested)}`}>
+                      {signed(r.current - r.invested)}
+                      {r.invested ? ` (${pct(((r.current - r.invested) / r.invested) * 100)})` : ""}
+                    </span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
+
+      {!view && family.length === 0 && <EmptyState title="Choose a stock" description="Pick one the family holds, or search any NSE or BSE share to buy it across accounts." />}
 
       {view && !view.instrument && (
         <p role="alert" className="rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-700">

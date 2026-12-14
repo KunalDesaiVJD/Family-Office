@@ -47,7 +47,7 @@ export function MarketDepthPanel({ quote }: { quote: QuoteView }) {
                         style={{ width: `${(l.quantity / maxQ) * 100}%` }}
                       />
                     )}
-                    <span className={`relative ${side === "buy" ? "text-emerald-600" : "text-red-500"}`}>{l ? price(l.price) : "–"}</span>
+                    <span className={`relative ${side === "buy" ? "text-up" : "text-down"}`}>{l ? price(l.price) : "–"}</span>
                     <span className="relative text-center text-muted">{l ? l.orders : ""}</span>
                     <span className="relative text-right text-ink">{l ? qty(l.quantity) : ""}</span>
                   </div>
@@ -57,8 +57,8 @@ export function MarketDepthPanel({ quote }: { quote: QuoteView }) {
           ))}
         </div>
         <div className="mt-2 flex justify-between text-xs tabular-nums">
-          <span className="text-emerald-600">Total bids {qty(quote.totBuyQty)}</span>
-          <span className="text-red-500">Total offers {qty(quote.totSellQty)}</span>
+          <span className="text-up">Total bids {qty(quote.totBuyQty)}</span>
+          <span className="text-down">Total offers {qty(quote.totSellQty)}</span>
         </div>
         <div className="mt-1 flex h-1.5 overflow-hidden rounded-full bg-red-500/70">
           <div className="bg-emerald-500" style={{ width: `${buyShare}%` }} />

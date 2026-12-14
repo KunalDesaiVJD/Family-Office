@@ -16,6 +16,6 @@ export function FlashPrice({ value, className = "" }: { value: number | null | u
     const t = setTimeout(() => setFlash(null), 450);
     return () => clearTimeout(t);
   }, [value]);
-  const bg = flash === "up" ? "bg-emerald-100" : flash === "down" ? "bg-red-100" : "bg-transparent";
+  const bg = flash === "up" ? "bg-up/20" : flash === "down" ? "bg-down/20" : "bg-transparent";
   return <span className={`rounded px-1 tabular-nums transition-colors duration-300 ${bg} ${className}`}>{price(value)}</span>;
 }
