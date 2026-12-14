@@ -121,7 +121,7 @@ export default async function InsuranceVaultPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <MetricCard
           label="Active Policies"
           value={String(activeCount)}
@@ -166,7 +166,7 @@ export default async function InsuranceVaultPage() {
         description="Automated policy servicing workflow"
         action={<Badge tone="success" dot>Live</Badge>}
       >
-        <div className="rounded-lg border border-dashed border-line p-6">
+        <div className="rounded-xl border border-dashed border-line p-6">
           <div className="flex items-start gap-3">
             <Icon name="insurance" size={18} />
             <div className="space-y-1">

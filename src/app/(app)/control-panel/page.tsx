@@ -106,7 +106,7 @@ export default async function ControlPanelPage() {
         description="Who may trade which account and segment, their limits, and which orders need a second person to approve. Every change to these rules is itself approved and audit-logged."
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         <MetricCard label="Users who can place orders" value={String(traders)} icon={<Icon name="broker" size={18} />} />
         <MetricCard label="Users who can approve" value={String(checkers)} icon={<Icon name="check" size={18} />} />
         <MetricCard label="Approval rules" value={String(policies.filter((p) => p.active).length)} icon={<Icon name="workflow" size={18} />} />

@@ -9,48 +9,86 @@
 
   html {
     -webkit-text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Installed app: no rubber-band bounce revealing the page behind the shell. */
+  @media (display-mode: standalone) {
+    body {
+      overscroll-behavior-y: none;
+    }
+    nav,
+    button {
+      -webkit-user-select: none;
+      user-select: none;
+    }
   }
 
   body {
     color: #111827;
     background-color: #f5f7fb;
-    /* Approved soft blue + green radial wash over the surface. */
+    /* Approved soft blue + green wash, kept faint so content leads. */
     background-image:
-      radial-gradient(
-        900px circle at 12% -10%,
-        rgba(37, 99, 235, 0.08),
-        transparent 45%
-      ),
-      radial-gradient(
-        820px circle at 100% 0%,
-        rgba(16, 185, 129, 0.07),
-        transparent 42%
-      ),
-      radial-gradient(
-        700px circle at 60% 120%,
-        rgba(30, 64, 175, 0.05),
-        transparent 40%
-      );
+      radial-gradient(1100px circle at 0% -20%, rgba(37, 99, 235, 0.06), transparent 50%),
+      radial-gradient(900px circle at 100% -10%, rgba(16, 185, 129, 0.05), transparent 45%);
     background-attachment: fixed;
+    font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
-  /* Refined scrollbars for the enterprise feel */
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+
+  ::selection {
+    background-color: rgba(37, 99, 235, 0.16);
+  }
+
+  /* Quiet scrollbars */
   * {
     scrollbar-width: thin;
-    scrollbar-color: #cbd5e1 transparent;
+    scrollbar-color: #d0d5dd transparent;
   }
   *::-webkit-scrollbar {
     width: 8px;
     height: 8px;
   }
   *::-webkit-scrollbar-thumb {
-    background-color: #cbd5e1;
+    background-color: #d0d5dd;
     border-radius: 9999px;
+    border: 2px solid transparent;
+    background-clip: content-box;
   }
   *::-webkit-scrollbar-thumb:hover {
-    background-color: #94a3b8;
+    background-color: #98a2b3;
+  }
+
+  :focus-visible {
+    outline: none;
+  }
+
+  /* Native date and number inputs: calmer chrome. */
+  input[type="number"]::-webkit-inner-spin-button,
+  input[type="number"]::-webkit-outer-spin-button {
+    opacity: 0.4;
+  }
+}
+
+@layer components {
+  /* Shared form field look. Use via fieldClass / labelClass in components/ui/form. */
+  .fw-field {
+    @apply h-11 w-full rounded-xl border border-slate-200 bg-white/90 px-3.5 text-base text-ink shadow-[inset_0_1px_1px_rgba(17,24,39,0.03)] transition duration-200 ease-smooth placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-blue/60 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-blue/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-muted sm:h-10 sm:text-sm;
+  }
+  .fw-label {
+    @apply mb-1.5 block text-[13px] font-medium text-slate-600;
+  }
+  /* Translucent material for bars that float over content. */
+  .fw-glass {
+    @apply bg-white/70 backdrop-blur-xl backdrop-saturate-150;
   }
 }
 
@@ -58,5 +96,15 @@
   /* Numeric alignment for financial tables */
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
   }
 }
