@@ -32,6 +32,9 @@ export default async function BrokerHubPage() {
             <Button variant="outline" href={ROUTES.openingPositions}>
               Opening Positions
             </Button>
+            <Button variant="outline" href={ROUTES.angelApi}>
+              Angel API details
+            </Button>
             <Button variant="outline" href={ROUTES.taxImports} leftIcon={<Icon name="download" size={16} />}>
               Trade Import
             </Button>
