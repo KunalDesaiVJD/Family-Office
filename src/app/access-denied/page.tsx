@@ -7,11 +7,11 @@ export const metadata: Metadata = { title: "Access denied" };
 export default function AccessDeniedPage() {
   return (
     <div className="flex min-h-screen items-center justify-center px-4 py-12">
-      <div className="w-full max-w-md rounded-xl2 border border-line bg-white p-8 text-center shadow-card">
-        <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-amber-50 text-amber-600">
+      <div className="w-full max-w-md animate-fade-up rounded-xl3 bg-white p-10 text-center shadow-float">
+        <span className="mx-auto flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/[0.12] text-amber-600">
           <Icon name="shield" size={24} />
         </span>
-        <h1 className="mt-4 text-xl font-semibold tracking-tight text-ink">
+        <h1 className="mt-5 text-display-sm font-semibold text-ink">
           Access denied
         </h1>
         <p className="mt-2 text-sm leading-relaxed text-muted">

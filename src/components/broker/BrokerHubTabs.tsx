@@ -8,6 +8,7 @@ import {
   DataTable,
   type DataTableColumn,
   type BadgeTone,
+  SegmentedControl,
 } from "@/components/ui";
 import { Icon, type IconName } from "@/components/icons";
 import {
@@ -15,6 +16,7 @@ import {
   formatINR,
   formatNumber,
   formatPercent,
+  formatDate,
   formatDateTime,
   maskClientCode,
 } from "@/lib/format";
@@ -106,7 +108,9 @@ const tradeCols: DataTableColumn<AngelTrade>[] = [
   { key: "quantity", header: "Qty", align: "right", render: (_v, r) => numCell(r.quantity) },
   { key: "price", header: "Price", align: "right", render: (_v, r) => inr(r.price) },
   { key: "value", header: "Value", align: "right", render: (_v, r) => inr(r.value) },
-  { key: "time", header: "Time", render: (_v, r) => muted(formatDateTime(r.time)) },
+  { key: "charges", header: "Charges", align: "right", render: (_v, r) => (r.charges ? inr(r.charges) : muted("—")) },
+  { key: "time", header: "Time", render: (_v, r) => muted(r.hasTime === false ? formatDate(r.time) : formatDateTime(r.time)) },
+  { key: "source", header: "Source", render: (_v, r) => (r.source ? <Badge tone="neutral">{r.source}</Badge> : muted("—")) },
 ];
 
 const positionCols: DataTableColumn<AngelPosition>[] = [
@@ -121,7 +125,7 @@ const positionCols: DataTableColumn<AngelPosition>[] = [
 
 const ledgerCols: DataTableColumn<AngelLedgerEntry>[] = [
   { key: "account", header: "Account", render: (_v, r) => strong(r.account) },
-  { key: "date", header: "Date", render: (_v, r) => muted(r.date) },
+  { key: "date", header: "Date", render: (_v, r) => muted(formatDate(r.date)) },
   { key: "particulars", header: "Particulars", render: (_v, r) => <span className="text-ink">{r.particulars}</span> },
   { key: "voucher", header: "Voucher", render: (_v, r) => <Badge tone="neutral">{r.voucher}</Badge> },
   { key: "debit", header: "Debit", align: "right", render: (_v, r) => <span className="tabular-nums text-ink">{r.debit ? formatINR(r.debit) : "—"}</span> },
@@ -184,7 +188,7 @@ export function BrokerHubTabs(props: Props) {
       <select
         value={accountFilter}
         onChange={(e) => setAccountFilter(e.target.value)}
-        className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
+        className="h-9 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
         aria-label="Filter by account"
       >
         <option value="all">All accounts</option>
@@ -200,23 +204,12 @@ export function BrokerHubTabs(props: Props) {
   return (
     <div className="space-y-6">
       {/* Tab bar */}
-      <div className="flex flex-wrap gap-1 overflow-x-auto border-b border-line">
-        {TABS.map((t) => {
-          const active = tab === t.key;
-          return (
-            <button
-              key={t.key}
-              onClick={() => setTab(t.key)}
-              className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-2.5 text-sm font-medium transition-colors ${
-                active ? "border-brand-blue text-brand-blue" : "border-transparent text-muted hover:text-ink"
-              }`}
-            >
-              <Icon name={t.icon} size={16} />
-              {t.label}
-            </button>
-          );
-        })}
-      </div>
+      <SegmentedControl
+        ariaLabel="Broker Hub views"
+        value={tab}
+        onChange={setTab}
+        options={TABS.map((t) => ({ key: t.key, label: t.label, icon: <Icon name={t.icon} size={15} /> }))}
+      />
 
       {/* Overview */}
       {tab === "overview" && (
@@ -227,7 +220,7 @@ export function BrokerHubTabs(props: Props) {
             <Badge tone="neutral">Trading disabled</Badge>
             <span className="text-xs text-muted">Last synced {formatDateTime(lastSyncedAt)}</span>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
             <MetricCard label="Angel Accounts" value={formatNumber(accounts.length)} sublabel="Configured" icon={<Icon name="family" size={18} />} />
             <MetricCard label="Authenticated" value={formatNumber(authed)} tone="positive" sublabel="Live sessions" icon={<Icon name="check" size={18} />} />
             <MetricCard label="Total Equity" value={formatCompactINR(totalEquity)} tone="positive" sublabel="Across accounts" />
@@ -269,7 +262,7 @@ export function BrokerHubTabs(props: Props) {
       {/* Funds */}
       {tab === "funds" && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <MetricCard label="Available Cash" value={formatCompactINR(totalCash)} tone="positive" sublabel="All accounts" icon={<Icon name="cash" size={18} />} />
             <MetricCard label="Net" value={formatCompactINR(totalNet)} sublabel="Aggregate" />
             <MetricCard label="Utilised" value={formatCompactINR(totalUtilised)} tone="warning" sublabel="Margin used" />
@@ -347,7 +340,7 @@ export function BrokerHubTabs(props: Props) {
       {/* Sync Logs */}
       {tab === "sync" && (
         <div className="space-y-6">
-          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             <MetricCard label="Last Sync" value={formatDateTime(syncRun.finishedAt)} sublabel="Angel One" icon={<Icon name="sync" size={18} />} />
             <MetricCard label="Accounts" value={formatNumber(syncRun.total)} sublabel="In last run" />
             <MetricCard label="Succeeded" value={formatNumber(syncRun.succeeded)} tone="positive" icon={<Icon name="check" size={18} />} />

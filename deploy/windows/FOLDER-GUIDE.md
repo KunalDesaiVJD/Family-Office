@@ -13,8 +13,16 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `logs\` | Portal, Angel engine and backup logs. | the scripts |
 | `temp\` | Scratch files while a script runs. Emptied when the work is over. | the scripts |
 | `Credentials\` | Your own Angel API files. The scripts never read or change it. | you |
+| `Angel Reports\ANGEL\<MEMBER NAME>\` | Angel statements as downloaded: combined ledger (PDF), date-wise trade report (PDF), client tax P&L (xlsx). The Angel engine imports anything new every two minutes. | you |
+| `Contract Notes\CONTRACT NOTE\<MEMBER NAME>\` | Angel contract note zips (or PDFs), plus `PASSWORD.txt` holding the PDF password for that member. Imported every two minutes. | you |
 
 Nothing else should be saved in the top folder apart from this `README.md`.
+
+Statements keep Angel's own file names (for example
+`SMIR-K57677-combined-ledger-12052026_110529.pdf`): the importer reads the
+client code and period from inside each file, so any name works, and saving a
+newer download of the same statement simply replaces the older figures for
+that period. Holding reports are skipped (live holdings come from Angel).
 
 ## File names
 

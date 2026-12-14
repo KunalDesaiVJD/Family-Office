@@ -8,8 +8,7 @@ import { formatINR } from "@/lib/format";
 import { findInstruments, submitOrder, type TicketState } from "@/app/(app)/broker-hub/trade/actions";
 import type { InstrumentOption, TradeAccount } from "@/server/data/trading";
 
-const field = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue focus:outline-none";
-const labelCls = "mb-1 block text-xs font-medium text-muted";
+import { fieldClass as field, labelClass as labelCls } from "@/components/ui/form";
 
 export interface TicketPreset {
   instrument: InstrumentOption;
@@ -106,7 +105,7 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
                 key={s}
                 type="button"
                 onClick={() => setSide(s)}
-                className={`h-10 rounded-lg border text-sm font-semibold ${
+                className={`h-10 rounded-xl border text-sm font-semibold ${
                   side === s
                     ? s === "BUY"
                       ? "border-emerald-500 bg-emerald-50 text-emerald-700"
@@ -136,7 +135,7 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
           }}
         />
         {!instrument && options.length > 0 && (
-          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-line bg-white shadow-card">
+          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-white shadow-card">
             {options.map((o) => (
               <li key={`${o.exchange}-${o.token}`}>
                 <button
@@ -187,7 +186,7 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
         <span className="text-muted">
           Limit order, valid for the day.{" "}
           {value > 0 && <span className="font-semibold text-ink">Order value {formatINR(value)}</span>}

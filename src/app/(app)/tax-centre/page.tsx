@@ -4,12 +4,14 @@ import { Button, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ROUTES } from "@/config/routes";
 import { TaxCentreClient } from "@/components/tax/TaxCentreClient";
+import { BrokerPnlPanel } from "@/components/tax/BrokerPnlPanel";
 import { getPortfolioData, listImportBatches } from "@/server/data/portfolio";
+import { getPnlStatements } from "@/server/data/brokerStatements";
 
 export const metadata: Metadata = { title: "Tax Centre" };
 
 export default async function TaxCentrePage() {
-  const [{ ledger, trades }, batches] = await Promise.all([getPortfolioData(), listImportBatches()]);
+  const [{ ledger, trades }, batches, angelPnl] = await Promise.all([getPortfolioData(), listImportBatches(), getPnlStatements()]);
   const pendingReview = batches
     .filter((b) => b.status === "awaiting_review" || b.status === "validated")
     .reduce((sum, b) => sum + Math.max(b.invalidRows + b.duplicateRows, b.totalRows - b.importedRows), 0);
@@ -43,6 +45,8 @@ export default async function TaxCentrePage() {
         batches={batches}
         pendingReview={pendingReview}
       />
+
+      <BrokerPnlPanel statements={angelPnl.statements} realised={angelPnl.realised} dividends={angelPnl.dividends} />
     </div>
   );
 }

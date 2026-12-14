@@ -6,8 +6,7 @@ import { Button } from "@/components/ui";
 import { addOpeningPositions, type OpeningFormState } from "@/app/(app)/broker-hub/opening-positions/actions";
 import type { OpeningAccount } from "@/server/data/openingPositions";
 
-const field = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue focus:outline-none";
-const labelCls = "mb-1 block text-xs font-medium text-muted";
+import { fieldClass as field, labelClass as labelCls } from "@/components/ui/form";
 
 export function OpeningPositionsForm({ accounts, defaultAsOf }: { accounts: OpeningAccount[]; defaultAsOf: string }) {
   const [state, action, pending] = useActionState<OpeningFormState, FormData>(addOpeningPositions, {});
@@ -45,7 +44,7 @@ export function OpeningPositionsForm({ accounts, defaultAsOf }: { accounts: Open
           rows={6}
           required
           placeholder={"SBIN, 100, 512.50, 01/04/2023\nTCS, 10, 3450, 15/06/2021, INE467B01029"}
-          className="w-full rounded-lg border border-line bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-blue focus:outline-none"
+          className="w-full rounded-xl border border-line bg-white px-3 py-2 font-mono text-sm text-ink focus:border-brand-blue focus:outline-none"
         />
       </div>
       <div className="flex items-center gap-3">

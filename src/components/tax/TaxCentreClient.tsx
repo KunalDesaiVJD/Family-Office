@@ -83,7 +83,7 @@ function Select({
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
+        className="h-9 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
       >
         <option value={ALL}>All</option>
         {options.map((o) => (
@@ -323,7 +323,7 @@ export function TaxCentreClient({ closedLots, openLots, holdings, trades, batche
   return (
     <div className="space-y-8">
       {/* KPI cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCard label="Total Realised Gain" value={formatCompactINR(kpi.realised)} tone={kpi.realised >= 0 ? "positive" : "negative"} sublabel="Filtered closed lots" icon={<Icon name="funds" size={18} />} />
         <MetricCard label="STCG" value={formatCompactINR(kpi.stcg)} sublabel="Short-term" icon={<Icon name="broker" size={18} />} />
         <MetricCard label="LTCG" value={formatCompactINR(kpi.ltcg)} tone="positive" sublabel="Long-term" icon={<Icon name="funds" size={18} />} />

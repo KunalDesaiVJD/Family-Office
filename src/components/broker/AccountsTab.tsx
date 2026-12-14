@@ -161,7 +161,7 @@ export function AccountsTab({
             </div>
 
             {a.error && (
-              <div className="mt-3 flex items-start gap-2 rounded-lg border border-red-100 bg-red-50/60 px-3 py-2">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-red-100 bg-red-50/60 px-3 py-2">
                 <span className="mt-0.5 shrink-0 text-red-600">
                   <Icon name="alert" size={14} />
                 </span>

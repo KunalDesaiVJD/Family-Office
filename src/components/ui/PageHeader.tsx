@@ -3,12 +3,13 @@ import type { ReactNode } from "react";
 export interface PageHeaderProps {
   title: string;
   description?: string;
-  /** Small uppercase label above the title, e.g. module group. */
+  /** Small label above the title, e.g. module group. */
   eyebrow?: string;
   /** Right-aligned actions (buttons, filters). */
   actions?: ReactNode;
 }
 
+/** Large, quiet page title with generous space below it. */
 export function PageHeader({
   title,
   description,
@@ -16,24 +17,26 @@ export function PageHeader({
   actions,
 }: PageHeaderProps) {
   return (
-    <div className="flex flex-col gap-4 border-b border-line pb-6 sm:flex-row sm:items-end sm:justify-between">
-      <div>
+    <div className="flex flex-col gap-5 pb-2 pt-1 xl:flex-row xl:items-end xl:justify-between">
+      <div className="min-w-0">
         {eyebrow && (
-          <p className="mb-1 text-xs font-semibold uppercase tracking-wider text-brand-blue">
+          <p className="mb-1.5 truncate text-[13px] font-medium text-brand-blue sm:mb-2">
             {eyebrow}
           </p>
         )}
-        <h1 className="text-2xl font-semibold tracking-tight text-ink">
+        <h1 className="text-display-sm font-semibold text-ink sm:text-display">
           {title}
         </h1>
         {description && (
-          <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted">
+          <p className="mt-2 line-clamp-3 max-w-2xl text-[14px] leading-relaxed text-muted sm:mt-2.5 sm:line-clamp-none sm:text-[15px]">
             {description}
           </p>
         )}
       </div>
       {actions && (
-        <div className="flex flex-wrap items-center gap-2">{actions}</div>
+        <div className="-mx-4 flex shrink-0 items-center gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&::-webkit-scrollbar]:hidden">
+          {actions}
+        </div>
       )}
     </div>
   );

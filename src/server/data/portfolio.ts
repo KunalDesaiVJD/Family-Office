@@ -18,6 +18,7 @@ import type {
 import { getDb } from "../db";
 import { getCurrentTenantId } from "../tenant";
 import { iso, num } from "./mappers";
+import { getBrokerTrades } from "./brokerStatements";
 
 export interface PortfolioData {
   trades: NormalizedTrade[];
@@ -66,7 +67,7 @@ export const getPortfolioData = cache(async (): Promise<PortfolioData> => {
 async function buildPortfolioData(tenantId: string): Promise<PortfolioData> {
   const db = getDb();
 
-  const [rows, snapshots] = await Promise.all([
+  const [rows, snapshots, brokerTrades] = await Promise.all([
     db.trade.findMany({
       where: { tenantId },
       orderBy: { tradedAt: "asc" },
@@ -77,9 +78,40 @@ async function buildPortfolioData(tenantId: string): Promise<PortfolioData> {
       },
     }),
     latestSnapshots(tenantId),
+    getBrokerTrades(),
   ]);
 
-  const imported: ImportedTrade[] = rows.map((t) => ({
+  // Angel's statements and SmartAPI fills (cash segment only: F&O is business
+  // income, not capital gains), plus any portal fill they do not have yet.
+  const knownFills = new Set(brokerTrades.map((t) => `${t.brokerAccountId}|${t.tradeNo}`));
+  const fromStatements: ImportedTrade[] = brokerTrades
+    .filter((t) => t.product !== "FNO")
+    .map((t) => ({
+      tenantId,
+      familyMemberId: t.memberId,
+      panId: t.panId,
+      brokerAccountId: t.brokerAccountId,
+      clientCode: t.clientCode,
+      accountOwner: t.account,
+      tradeDateTime: `${t.tradeDate}T${t.tradeTime || "09:15:00"}+05:30`,
+      tradeDate: t.tradeDate,
+      orderId: t.orderNo || `${t.source}-${t.id}`,
+      tradeId: t.tradeNo || t.id,
+      exchange: t.exchange || "NSE",
+      tradingSymbol: t.symbol,
+      isin: t.isin || undefined,
+      buySell: t.side,
+      productType: t.product === "INTRADAY" ? "INTRADAY" : "DELIVERY",
+      quantity: t.quantity,
+      price: t.price,
+      grossAmount: t.value,
+      brokerage: t.brokerage,
+      otherCharges: t.otherCharges,
+      contractNoteNumber: t.contractNoteNo || undefined,
+      source: t.source === "SMARTAPI" ? "angel_api" : t.source === "CONTRACT_NOTE" ? "contract_note_pdf" : "excel_upload",
+    }));
+
+  const imported: ImportedTrade[] = rows.filter((t) => !knownFills.has(`${t.brokerAccountId}|${t.externalId ?? ""}`)).map((t) => ({
     tenantId,
     familyMemberId: t.brokerAccount.member?.id ?? "",
     panId: t.brokerAccount.member?.panProfileId ?? "",
@@ -99,7 +131,7 @@ async function buildPortfolioData(tenantId: string): Promise<PortfolioData> {
     otherCharges: num(t.charges),
     source: "angel_api",
   }));
-  const trades = normalizeTrades(imported);
+  const trades = normalizeTrades([...fromStatements, ...imported]);
 
   const prices: PriceMap = {};
   for (const s of snapshots) if (s.isin) prices[s.isin] = s.ltp;

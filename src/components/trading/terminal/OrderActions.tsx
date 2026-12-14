@@ -3,7 +3,7 @@
 import { approveOrder, cancelOrder, rejectOrder } from "@/app/(app)/broker-hub/trade/actions";
 import type { TradeOrderRow } from "@/server/data/trading";
 
-const btn = "h-8 rounded-lg px-3 text-xs font-semibold";
+const btn = "h-8 rounded-xl px-3 text-xs font-semibold";
 
 /** Approve / decline / withdraw / cancel buttons for one order. */
 export function OrderActions({ row, userId }: { row: TradeOrderRow; userId: string }) {

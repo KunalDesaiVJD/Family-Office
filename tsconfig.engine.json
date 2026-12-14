@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "types": ["node"]
   },
-  "include": ["apps/api/src/engine/**/*.ts"]
+  "include": ["apps/api/src/engine/**/*.ts", "apps/api/src/importers/**/*.ts"]
 }

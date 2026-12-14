@@ -3,19 +3,19 @@ import type { Metadata } from "next";
 import { Button, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ROUTES } from "@/config/routes";
-import { TradeImportClient } from "@/components/tax/TradeImportClient";
-import { listImportBatches } from "@/server/data/portfolio";
+import { StatementImportsPanel } from "@/components/tax/StatementImportsPanel";
+import { getStatementFiles } from "@/server/data/brokerStatements";
 
-export const metadata: Metadata = { title: "Historical Trade Import" };
+export const metadata: Metadata = { title: "Trade Import" };
 
 export default async function TradeImportPage() {
-  const batches = await listImportBatches();
+  const files = await getStatementFiles();
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="V J Desai Family · Operations"
-        title="Historical Trade Import"
-        description="Import broker trade books and contract notes to build the FIFO portfolio ledger. The Angel report importers are being built; uploaded batches will appear here."
+        title="Trade Import"
+        description="Angel contract notes, ledgers, trade reports and tax P&L statements, imported automatically by the office PC. Save a new statement in its member's folder under Angel Reports or Contract Notes and it appears here within two minutes; live fills arrive from Angel every five minutes."
         actions={
           <div className="flex flex-wrap gap-2">
             <Button variant="outline" href={ROUTES.taxCentre} leftIcon={<Icon name="tax" size={16} />}>
@@ -31,7 +31,7 @@ export default async function TradeImportPage() {
         }
       />
 
-      <TradeImportClient batches={batches} />
+      <StatementImportsPanel files={files} />
     </div>
   );
 }

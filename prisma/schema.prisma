@@ -424,6 +424,13 @@ model Tenant {
   openingPositions         OpeningPosition[]
   corporateActions         CorporateActionProposal[]
   fundTransfers            FundTransfer[]
+  brokerImportFiles        BrokerImportFile[]
+  brokerTrades             BrokerTrade[]
+  contractNotes            ContractNote[]
+  brokerLedgerEntries      BrokerLedgerEntry[]
+  brokerPnlStatements      BrokerPnlStatement[]
+  brokerRealisedPnl        BrokerRealisedPnl[]
+  brokerDividends          BrokerDividend[]
   watchlistItems           WatchlistItem[]
   brokerApiProfiles        BrokerApiProfile[]
 
@@ -570,6 +577,13 @@ model BrokerAccount {
   fundTransfers    FundTransfer[]
   positions        PositionSnapshot[]
   apiProfile       BrokerApiProfile?
+  importFiles      BrokerImportFile[]
+  brokerTrades     BrokerTrade[]
+  contractNotes    ContractNote[]
+  ledgerEntries    BrokerLedgerEntry[]
+  pnlStatements    BrokerPnlStatement[]
+  realisedPnl      BrokerRealisedPnl[]
+  dividends        BrokerDividend[]
 
   @@index([tenantId])
   @@index([memberId])
@@ -1304,4 +1318,231 @@ model FundTransfer {
 
   @@index([tenantId])
   @@index([brokerAccountId])
+}
+
+// ---------------------------------------------------------------------------
+// Broker statements: Angel's own reports, imported by the office PC from the
+// report folders (contract notes, ledger, trade report, tax P&L) and from
+// SmartAPI's trade book. Kept as Angel printed them, so our books can be tied
+// to Angel's at year end.
+// ---------------------------------------------------------------------------
+
+enum BrokerReportKind {
+  CONTRACT_NOTE
+  LEDGER
+  TAX_PNL
+  TRADE_SUMMARY
+  SMARTAPI_TRADEBOOK
+}
+
+enum ImportFileStatus {
+  IMPORTED
+  SUPERSEDED
+  FAILED
+  SKIPPED
+}
+
+enum BrokerTradeSource {
+  CONTRACT_NOTE
+  TRADE_SUMMARY
+  SMARTAPI
+}
+
+// One imported file (or one PDF inside a zip). The content hash stops the
+// same file being imported twice, wherever it is saved.
+model BrokerImportFile {
+  id              String           @id @default(cuid())
+  tenantId        String
+  tenant          Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String?
+  brokerAccount   BrokerAccount?   @relation(fields: [brokerAccountId], references: [id], onDelete: SetNull)
+  clientCode      String
+  kind            BrokerReportKind
+  status          ImportFileStatus
+  fileName        String
+  sourcePath      String
+  contentHash     String
+  periodFrom      DateTime?        @db.Date
+  periodTo        DateTime?        @db.Date
+  rowCount        Int              @default(0)
+  message         String?
+  createdAt       DateTime         @default(now())
+  updatedAt       DateTime         @updatedAt
+
+  trades        BrokerTrade[]
+  contractNotes ContractNote[]
+  ledgerEntries BrokerLedgerEntry[]
+  pnlStatements BrokerPnlStatement[]
+
+  @@unique([tenantId, contentHash])
+  @@index([tenantId])
+  @@index([brokerAccountId])
+}
+
+// Every trade Angel reports. CONTRACT_NOTE and SMARTAPI rows are single
+// fills (with order and trade numbers); TRADE_SUMMARY rows are one day's
+// buys or sells of a scrip at the average rate, used only for days that have
+// no fill-level rows.
+model BrokerTrade {
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  importFileId    String?
+  importFile      BrokerImportFile? @relation(fields: [importFileId], references: [id], onDelete: SetNull)
+  source          BrokerTradeSource
+  dedupeKey       String
+  tradeDate       DateTime          @db.Date
+  tradeTime       String?
+  exchange        String
+  segment         String
+  product         String
+  symbol          String
+  scripName       String
+  isin            String?
+  side            OrderSide
+  quantity        Decimal           @db.Decimal(20, 4)
+  price           Decimal           @db.Decimal(18, 4)
+  netRate         Decimal?          @db.Decimal(18, 4)
+  value           Decimal           @db.Decimal(18, 2)
+  brokerage       Decimal           @default(0) @db.Decimal(18, 2)
+  otherCharges    Decimal           @default(0) @db.Decimal(18, 2)
+  orderNo         String?
+  tradeNo         String?
+  settlementNo    String?
+  contractNoteNo  String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([brokerAccountId, dedupeKey])
+  @@index([tenantId])
+  @@index([brokerAccountId, tradeDate])
+}
+
+// The levies of one contract note, per exchange segment.
+model ContractNote {
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  importFileId    String?
+  importFile      BrokerImportFile? @relation(fields: [importFileId], references: [id], onDelete: SetNull)
+  contractNoteNo  String
+  exchange        String
+  tradeDate       DateTime          @db.Date
+  settlementDate  DateTime?         @db.Date
+  payInPayOut     Decimal           @db.Decimal(18, 2)
+  brokerage       Decimal           @default(0) @db.Decimal(18, 2)
+  stt             Decimal           @default(0) @db.Decimal(18, 2)
+  gst             Decimal           @default(0) @db.Decimal(18, 2)
+  exchangeCharges Decimal           @default(0) @db.Decimal(18, 2)
+  sebiFees        Decimal           @default(0) @db.Decimal(18, 2)
+  stampDuty       Decimal           @default(0) @db.Decimal(18, 2)
+  otherCharges    Decimal           @default(0) @db.Decimal(18, 2)
+  tradeCount      Int               @default(0)
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  @@unique([brokerAccountId, contractNoteNo, exchange])
+  @@index([tenantId])
+  @@index([brokerAccountId, tradeDate])
+}
+
+// Angel's ledger as printed. A newer statement replaces the rows of the
+// period it covers.
+model BrokerLedgerEntry {
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  importFileId    String?
+  importFile      BrokerImportFile? @relation(fields: [importFileId], references: [id], onDelete: SetNull)
+  book            String            @default("Combined")
+  entryDate       DateTime          @db.Date
+  sequence        Int
+  exchange        String
+  description     String
+  debit           Decimal           @default(0) @db.Decimal(18, 2)
+  credit          Decimal           @default(0) @db.Decimal(18, 2)
+  balance         Decimal           @db.Decimal(18, 2)
+  isOpening       Boolean           @default(false)
+  createdAt       DateTime          @default(now())
+
+  @@index([tenantId])
+  @@index([brokerAccountId, book, entryDate])
+}
+
+// Angel's tax P&L statement for one account and financial year (the latest
+// download wins).
+model BrokerPnlStatement {
+  id              String            @id @default(cuid())
+  tenantId        String
+  tenant          Tenant            @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount     @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  importFileId    String?
+  importFile      BrokerImportFile? @relation(fields: [importFileId], references: [id], onDelete: SetNull)
+  financialYear   String
+  periodFrom      DateTime          @db.Date
+  periodTo        DateTime          @db.Date
+  summary         Json
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  realised  BrokerRealisedPnl[]
+  dividends BrokerDividend[]
+
+  @@unique([brokerAccountId, financialYear])
+  @@index([tenantId])
+}
+
+model BrokerRealisedPnl {
+  id              String             @id @default(cuid())
+  tenantId        String
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  statementId     String
+  statement       BrokerPnlStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  category        String
+  section         String
+  isin            String?
+  symbol          String
+  quantity        Decimal            @db.Decimal(20, 4)
+  buyDate         DateTime?          @db.Date
+  sellDate        DateTime?          @db.Date
+  buyValue        Decimal            @db.Decimal(18, 2)
+  sellValue       Decimal            @db.Decimal(18, 2)
+  charges         Decimal            @default(0) @db.Decimal(18, 2)
+  stt             Decimal            @default(0) @db.Decimal(18, 2)
+  netPnl          Decimal            @db.Decimal(18, 2)
+  longTerm        Decimal            @default(0) @db.Decimal(18, 2)
+  shortTerm       Decimal            @default(0) @db.Decimal(18, 2)
+  purchaseType    String?
+  raw             Json?
+
+  @@index([tenantId])
+  @@index([statementId])
+}
+
+model BrokerDividend {
+  id              String             @id @default(cuid())
+  tenantId        String
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  statementId     String
+  statement       BrokerPnlStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  isin            String?
+  symbol          String
+  exDate          DateTime           @db.Date
+  quantity        Decimal            @db.Decimal(20, 4)
+  rate            Decimal            @db.Decimal(18, 4)
+  amount          Decimal            @db.Decimal(18, 2)
+
+  @@index([tenantId])
+  @@index([statementId])
 }

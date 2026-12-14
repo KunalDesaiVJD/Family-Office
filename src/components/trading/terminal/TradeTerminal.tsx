@@ -197,7 +197,7 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
                   key={i.key}
                   type="button"
                   onClick={() => setIntervalKey(i.key)}
-                  className={`h-7 rounded-lg px-3 text-xs font-semibold ${interval === i.key ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+                  className={`h-7 rounded-xl px-3 text-xs font-semibold ${interval === i.key ? "bg-white text-ink shadow-sm" : "text-muted hover:text-ink"}`}
                 >
                   {i.label}
                 </button>
