@@ -74,6 +74,7 @@ describe("AuthService", () => {
       active: true,
       passwordHash: await hashPassword("a long password 1"),
       totpSecretEnc: null,
+      totpConfirmed: false,
       failedAttempts: 0,
       lockedUntil: null,
     });
@@ -102,6 +103,27 @@ describe("AuthService", () => {
 
     await service.logout(result.token);
     expect(await service.authenticate(result.token)).toBeNull();
+  });
+
+  it("restarts an abandoned 2FA set-up, and asks only for a code once confirmed", async () => {
+    const { service, now } = await setup();
+    const first = await service.login("tnt_1", "member@example.com", "a long password 1");
+    if (!first.ok) throw new Error("login failed");
+    const abandoned = await service.beginEnrolment(first.token);
+
+    // Never confirmed: the next sign-in shows set-up again with a new seed.
+    const second = await service.login("tnt_1", "member@example.com", "a long password 1");
+    expect(second).toMatchObject({ ok: true, next: "enrol_mfa" });
+    if (!second.ok) return;
+    const enrol = await service.beginEnrolment(second.token);
+    expect(enrol!.secret).not.toBe(abandoned!.secret);
+    expect((await service.verifyMfa(second.token, totpAt(enrol!.secret, now()))).ok).toBe(true);
+
+    // Confirmed: later sign-ins ask for a code and cannot re-enrol.
+    const third = await service.login("tnt_1", "member@example.com", "a long password 1");
+    expect(third).toMatchObject({ ok: true, next: "verify_mfa" });
+    if (!third.ok) return;
+    expect(await service.beginEnrolment(third.token)).toBeNull();
   });
 
   it("stores the 2FA seed only in sealed form", async () => {

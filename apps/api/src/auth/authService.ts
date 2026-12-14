@@ -77,15 +77,19 @@ export class AuthService {
       expiresAt: this.now() + PENDING_MFA_TTL_MS,
       revokedAt: null,
     });
-    return { ok: true, token, next: user.totpSecretEnc ? "verify_mfa" : "enrol_mfa" };
+    return { ok: true, token, next: user.totpConfirmed ? "verify_mfa" : "enrol_mfa" };
   }
 
-  /** First-time 2FA enrolment: stores a sealed seed and returns the QR URI. */
+  /**
+   * First-time 2FA enrolment: stores a sealed seed and returns the QR URI.
+   * Until a code from it is accepted, a fresh sign-in starts enrolment again
+   * with a new seed, so an abandoned set-up never locks the user out.
+   */
   async beginEnrolment(pendingToken: string): Promise<{ secret: string; uri: string } | null> {
     const session = await this.liveSession(pendingToken);
     if (!session || session.mfaPassed) return null;
     const user = await this.store.findById(session.userId);
-    if (!user || user.totpSecretEnc) return null;
+    if (!user || user.totpConfirmed) return null;
     const secret = generateTotpSecret();
     await this.store.update(user.id, { totpSecretEnc: seal(secret, this.encryptionKey) });
     return { secret, uri: otpauthUri(secret, user.email) };
@@ -106,7 +110,7 @@ export class AuthService {
 
     // Rotate: the pending token dies, a fresh full session is issued.
     await this.store.updateSession(hashToken(pendingToken), { revokedAt: this.now() });
-    await this.store.update(user.id, { failedAttempts: 0, lockedUntil: null });
+    await this.store.update(user.id, { failedAttempts: 0, lockedUntil: null, ...(user.totpConfirmed ? {} : { totpConfirmed: true }) });
     const token = newToken();
     await this.store.createSession({
       tokenHash: hashToken(token),

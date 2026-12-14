@@ -21,6 +21,7 @@ export class PrismaUserStore implements UserStore {
       active: u.status === "ACTIVE",
       passwordHash: u.credential.passwordHash,
       totpSecretEnc: u.credential.totpSecretEnc,
+      totpConfirmed: u.credential.totpEnabledAt !== null,
       failedAttempts: u.credential.failedAttempts,
       lockedUntil: ms(u.credential.lockedUntil),
     };
@@ -41,7 +42,7 @@ export class PrismaUserStore implements UserStore {
       data: {
         passwordHash: patch.passwordHash,
         totpSecretEnc: patch.totpSecretEnc,
-        totpEnabledAt: patch.totpSecretEnc ? new Date() : undefined,
+        totpEnabledAt: patch.totpConfirmed === undefined ? undefined : patch.totpConfirmed ? new Date() : null,
         failedAttempts: patch.failedAttempts,
         lockedUntil: date(patch.lockedUntil),
       },

@@ -12,6 +12,8 @@ export interface AuthUserRecord {
   passwordHash: string;
   /** Sealed (AES-GCM) 2FA seed; null until the user enrols. */
   totpSecretEnc: string | null;
+  /** True once the user has signed in with a code from this seed. */
+  totpConfirmed: boolean;
   failedAttempts: number;
   lockedUntil: number | null;
 }
