@@ -15,6 +15,8 @@ interface BaseProps {
 export type ButtonProps = BaseProps &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, "className"> & {
     href?: string;
+    /** With href: a file download (plain link, no router prefetch). */
+    download?: boolean;
   };
 
 const base =
@@ -42,9 +44,20 @@ export function Button({
   leftIcon,
   className = "",
   href,
+  download,
   ...props
 }: ButtonProps) {
   const classes = `${base} ${variants[variant]} ${sizes[size]} ${className}`;
+
+  if (href && download) {
+    // Files (Excel, PDF): a plain link, so the router never prefetches it.
+    return (
+      <a href={href} className={classes} download>
+        {leftIcon}
+        {children}
+      </a>
+    );
+  }
 
   if (href) {
     return (

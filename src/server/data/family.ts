@@ -10,7 +10,10 @@ export function listFamilyMembers(): Promise<FamilyMember[]> {
     const rows = await getDb().familyMember.findMany({
       where: { tenantId },
       orderBy: { name: "asc" },
-      include: { panProfile: { include: { legalEntities: { select: { id: true } } } } },
+      include: {
+        panProfile: { include: { legalEntities: { select: { id: true } } } },
+        brokerAccounts: { select: { equityValue: true, cashBalance: true } },
+      },
     });
     return rows.map((m) => ({
       id: m.id,
@@ -20,7 +23,11 @@ export function listFamilyMembers(): Promise<FamilyMember[]> {
       pan: m.panProfile?.pan ?? "",
       entityIds: m.panProfile?.legalEntities.map((e) => e.id) ?? [],
       governanceRole: m.governanceRole ?? "",
-      netWorth: num(m.netWorth),
+      // Listed equity plus Angel cash from the last sync; a hand-entered figure
+      // is used only for members with no broker account.
+      netWorth: m.brokerAccounts.length
+        ? m.brokerAccounts.reduce((t, a) => t + num(a.equityValue) + num(a.cashBalance), 0)
+        : num(m.netWorth),
       status: lower(m.status),
       joinedAt: day(m.joinedAt),
     }));

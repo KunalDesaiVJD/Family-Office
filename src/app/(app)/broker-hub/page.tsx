@@ -21,7 +21,7 @@ export default async function BrokerHubPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="V J Desai Family · Wealth"
+        eyebrow="Wealth"
         title="Broker Hub"
         description="Every family Angel One account: holdings, funds, orders, trades and positions, synced by the office PC. Place orders from Trade."
         actions={
@@ -29,23 +29,14 @@ export default async function BrokerHubPage() {
             <Button href={ROUTES.brokerTrade} leftIcon={<Icon name="broker" size={16} />}>
               Trade
             </Button>
-            <Button variant="outline" href={ROUTES.optionChain}>
-              Trading tools
+            <Button variant="outline" href={ROUTES.ledger} leftIcon={<Icon name="tally" size={16} />}>
+              Ledger
             </Button>
             <Button variant="outline" href={ROUTES.openingPositions}>
-              Opening Positions
+              Opening positions
             </Button>
             <Button variant="outline" href={ROUTES.angelApi}>
               Angel API details
-            </Button>
-            <Button variant="outline" href={ROUTES.taxImports} leftIcon={<Icon name="download" size={16} />}>
-              Trade Import
-            </Button>
-            <Button variant="outline" href={ROUTES.taxCentre} leftIcon={<Icon name="tax" size={16} />}>
-              Tax Centre
-            </Button>
-            <Button variant="outline" href={ROUTES.reconciliation} leftIcon={<Icon name="sync" size={16} />}>
-              Reconciliation
             </Button>
           </div>
         }

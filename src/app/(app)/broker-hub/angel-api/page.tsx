@@ -77,6 +77,7 @@ export default async function AngelApiPage() {
             {family.length === 0 ? (
               <p className="px-6 py-8 text-sm text-muted">No other Angel accounts yet.</p>
             ) : (
+              <div className="overflow-x-auto">
               <table className="w-full text-sm">
                 <thead className="bg-slate-50 text-left text-xs font-semibold uppercase tracking-wide text-muted">
                   <tr>
@@ -99,6 +100,7 @@ export default async function AngelApiPage() {
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </Card>
         </>

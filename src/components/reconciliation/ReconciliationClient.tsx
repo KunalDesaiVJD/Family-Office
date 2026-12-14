@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLink } from "@/components/stock/StockLink";
 import { useMemo, useState } from "react";
 import {
   Badge,
@@ -151,7 +152,7 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
     { key: "exceptionType", header: "Type", render: (_v, r) => strong(typeLabel[r.exceptionType]) },
     { key: "accountOwner", header: "Owner", render: (_v, r) => muted(r.accountOwner ?? "—") },
     { key: "clientCode", header: "Client", render: (_v, r) => muted(r.clientCode ? maskClientCode(r.clientCode) : "—") },
-    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => strong(r.tradingSymbol ?? "—") },
+    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => (r.tradingSymbol ? <StockLink symbol={r.tradingSymbol} /> : strong("—")) },
     { key: "expectedValue", header: "Expected", align: "right", render: (_v, r) => <span className="tabular-nums text-ink">{fmtVal(r.expectedValue)}</span> },
     { key: "actualValue", header: "Actual", align: "right", render: (_v, r) => <span className="tabular-nums text-ink">{fmtVal(r.actualValue)}</span> },
     { key: "difference", header: "Diff", align: "right", render: (_v, r) => <span className="tabular-nums text-ink">{r.difference !== undefined ? formatNumber(r.difference, Number.isInteger(r.difference) ? 0 : 2) : "—"}</span> },
