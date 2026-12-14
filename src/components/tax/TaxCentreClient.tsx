@@ -22,7 +22,7 @@ import {
   formatPreciseINR,
   maskClientCode,
 } from "@/lib/format";
-import { TAX_PAGE_ROWS, type RealisedSummaryRow, type TaxFilterKey, type TaxFilters, type TaxView } from "@/lib/tax/taxView";
+import { TAX_PAGE_ROWS, type MemberTaxRow, type RealisedSummaryRow, type TaxFilterKey, type TaxFilters, type TaxView } from "@/lib/tax/taxView";
 import type {
   ClosedLot,
   GainType,
@@ -32,7 +32,19 @@ import type {
   TradeImportBatch,
 } from "@/lib/portfolio/types";
 
+export type TaxTab = "summary" | "realised" | "unrealised" | "lots" | "trades" | "reports";
+
+const TABS: { key: TaxTab; label: string }[] = [
+  { key: "summary", label: "Summary" },
+  { key: "realised", label: "Realised" },
+  { key: "unrealised", label: "Unrealised" },
+  { key: "lots", label: "Open lots" },
+  { key: "trades", label: "Trades" },
+  { key: "reports", label: "Reports" },
+];
+
 interface Props {
+  tab: TaxTab;
   view: TaxView;
   filters: TaxFilters;
   batches: TradeImportBatch[];
@@ -54,7 +66,7 @@ const muted = (v: string) => <span className="text-muted">{v}</span>;
 const num = (v: number) => <span className="tabular-nums text-ink">{formatNumber(v)}</span>;
 const money = (v: number) => <span className="tabular-nums text-ink">{formatPreciseINR(v)}</span>;
 const signed = (v: number) => (
-  <span className={`tabular-nums font-medium ${v >= 0 ? "text-emerald-600" : "text-red-600"}`}>
+  <span className={`tabular-nums font-medium ${v > 0 ? "text-up" : v < 0 ? "text-down" : "text-muted"}`}>
     {formatPreciseINR(v)}
   </span>
 );
@@ -92,7 +104,7 @@ function Select({
   );
 }
 
-export function TaxCentreClient({ view, filters, batches, pendingReview }: Props) {
+export function TaxCentreClient({ tab, view, filters, batches, pendingReview }: Props) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -108,9 +120,23 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
     const qs = next.toString();
     startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
   };
-  const setFilter = (k: TaxFilterKey) => (v: string) => go({ [k]: v, rows: null });
+  // "all" is kept in the address bar for the year, so it does not snap back to the latest FY.
+  const setFilter = (k: TaxFilterKey) => (v: string) =>
+    k === "fy" ? startTransition(() => {
+      const next = new URLSearchParams(params.toString());
+      next.set("fy", v);
+      next.delete("rows");
+      router.replace(`${pathname}?${next.toString()}`, { scroll: false });
+    }) : go({ [k]: v, rows: null });
+  const exportHref = (sheet?: string) => {
+    const q = new URLSearchParams();
+    for (const [k, v] of Object.entries(filters)) if (v) q.set(k, v);
+    if (!filters.fy) q.set("fy", "all");
+    if (sheet) q.set("sheet", sheet);
+    return `${ROUTES.taxCentre}/export?${q.toString()}`;
+  };
   const value = (k: TaxFilterKey) => filters[k] ?? ALL;
-  const showMore = () => go({ rows: String(view.limit + TAX_PAGE_ROWS * 4) });
+  const showMore = () => go({ rows: String(view.limit + TAX_PAGE_ROWS) });
 
   const { kpi, options: opts, realisedSummary, totals } = view;
   const filteredHoldings = view.holdings;
@@ -125,7 +151,7 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
           Showing {formatNumber(shown)} of {formatNumber(total)}
         </span>
         <Button variant="outline" size="sm" onClick={showMore} disabled={pending}>
-          Show more
+          Show {formatNumber(Math.min(TAX_PAGE_ROWS, total - shown))} more
         </Button>
       </div>
     ) : null;
@@ -136,6 +162,29 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
     { key: "count", header: "Lots", align: "right", render: (_v, r) => num(r.count) },
     { key: "gain", header: "Realised Gain / Loss", align: "right", render: (_v, r) => signed(r.gain) },
   ];
+
+  const memberCols: DataTableColumn<MemberTaxRow>[] = [
+    {
+      key: "owner",
+      header: "Member",
+      render: (_v, r) => (
+        <button type="button" onClick={() => go({ owner: r.owner, tab: "realised", rows: null })} className="text-left font-semibold text-ink hover:text-brand-blue">
+          {r.owner}
+          {r.pan && <span className="block text-xs font-normal text-muted">{r.pan}</span>}
+        </button>
+      ),
+    },
+    { key: "stcg", header: "STCG", align: "right", render: (_v, r) => signed(r.stcg) },
+    { key: "ltcg", header: "LTCG", align: "right", render: (_v, r) => signed(r.ltcg) },
+    { key: "intraday", header: "Intraday (speculative)", align: "right", render: (_v, r) => signed(r.intraday) },
+    { key: "business", header: "F&O (business)", align: "right", render: (_v, r) => signed(r.business) },
+    { key: "charges", header: "Charges", align: "right", render: (_v, r) => money(r.charges) },
+    { key: "total", header: "Total realised", align: "right", render: (_v, r) => <span className="font-semibold">{signed(r.total)}</span> },
+  ];
+  const memberTotal = view.memberSummary.reduce(
+    (t, r) => ({ ...t, stcg: t.stcg + r.stcg, ltcg: t.ltcg + r.ltcg, intraday: t.intraday + r.intraday, business: t.business + r.business, charges: t.charges + r.charges, total: t.total + r.total, lots: t.lots + r.lots }),
+    { id: "total", owner: "Family total", pan: "", stcg: 0, ltcg: 0, intraday: 0, business: 0, charges: 0, total: 0, lots: 0 } as MemberTaxRow,
+  );
 
   const holdingCols: DataTableColumn<HoldingRow>[] = [
     { key: "accountOwner", header: "Owner", render: (_v, r) => strong(r.accountOwner ?? "—") },
@@ -232,85 +281,112 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
   }
 
   return (
-    <div className={`space-y-8 transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
-      {/* KPI cards */}
+    <div className={`space-y-6 transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
+      {/* Year and member: apply to every tab */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="grid flex-1 grid-cols-2 gap-3 sm:max-w-xl sm:grid-cols-3">
+          <Select label="Financial year" value={value("fy")} onChange={setFilter("fy")} options={[...opts.fy].reverse()} />
+          <Select label="Member" value={value("owner")} onChange={setFilter("owner")} options={opts.owner} />
+          <Select label="Stock" value={value("symbol")} onChange={setFilter("symbol")} options={opts.symbol} />
+        </div>
+        <Button variant="outline" href={exportHref()} download leftIcon={<Icon name="download" size={16} />}>
+          CA Excel pack
+        </Button>
+      </div>
+
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <MetricCard label="Total Realised Gain" value={formatCompactINR(kpi.realised)} tone={kpi.realised >= 0 ? "positive" : "negative"} sublabel="Filtered closed lots" icon={<Icon name="funds" size={18} />} />
-        <MetricCard label="STCG" value={formatCompactINR(kpi.stcg)} sublabel="Short-term" icon={<Icon name="broker" size={18} />} />
-        <MetricCard label="LTCG" value={formatCompactINR(kpi.ltcg)} tone="positive" sublabel="Long-term" icon={<Icon name="funds" size={18} />} />
-        <MetricCard label="Unrealised Gain" value={formatCompactINR(kpi.unrealised)} tone={kpi.unrealised >= 0 ? "positive" : "negative"} sublabel="Priced holdings" icon={<Icon name="sparkle" size={18} />} />
-        <MetricCard label="Open Lots" value={formatNumber(kpi.openLots)} sublabel="Currently held" icon={<Icon name="documents" size={18} />} />
-        <MetricCard label="Sold Lots" value={formatNumber(kpi.closedLots)} sublabel="Closed positions" icon={<Icon name="check" size={18} />} />
-        <MetricCard label="Total Charges" value={formatCompactINR(kpi.charges)} tone="warning" sublabel="Allocated to lots" icon={<Icon name="tax" size={18} />} />
-        <MetricCard label="Trades Pending Review" value={formatNumber(pendingReview)} tone={pendingReview > 0 ? "warning" : "default"} sublabel="Awaiting import review" icon={<Icon name="alert" size={18} />} />
+        <MetricCard label="Realised" value={formatCompactINR(kpi.realised)} tone={kpi.realised >= 0 ? "positive" : "negative"} sublabel={`${formatNumber(kpi.closedLots)} closed lots`} icon={<Icon name="funds" size={18} />} />
+        <MetricCard label="STCG" value={formatCompactINR(kpi.stcg)} sublabel="Short-term, equity" icon={<Icon name="broker" size={18} />} />
+        <MetricCard label="LTCG" value={formatCompactINR(kpi.ltcg)} sublabel="Long-term, equity" icon={<Icon name="funds" size={18} />} />
+        <MetricCard label="Charges" value={formatCompactINR(kpi.charges)} sublabel="Allocated to sold lots" icon={<Icon name="tax" size={18} />} />
       </div>
 
-      {/* Filters */}
-      <Card title="Filters" description="Narrow the schedules by year, entity, account or instrument.">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Select label="Financial Year" value={value("fy")} onChange={setFilter("fy")} options={opts.fy} />
-          <Select label="Family Member" value={value("owner")} onChange={setFilter("owner")} options={opts.owner} />
-          <Select label="PAN" value={value("pan")} onChange={setFilter("pan")} options={opts.pan} />
-          <Select label="Broker Account" value={value("broker")} onChange={setFilter("broker")} options={opts.broker} />
-          <Select label="Client Code" value={value("client")} onChange={setFilter("client")} options={opts.client} render={maskClientCode} />
-          <Select label="Symbol" value={value("symbol")} onChange={setFilter("symbol")} options={opts.symbol} />
-          <Select label="ISIN" value={value("isin")} onChange={setFilter("isin")} options={opts.isin} />
-          <Select label="Gain Type" value={value("gainType")} onChange={setFilter("gainType")} options={opts.gainType} />
-          <Select label="Source" value={value("source")} onChange={setFilter("source")} options={opts.source} />
-        </div>
-      </Card>
+      <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1" aria-label="Tax Centre sections">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => go({ tab: t.key === "summary" ? null : t.key, rows: null })}
+            className={`-mb-px shrink-0 border-b-2 px-3 py-2.5 text-sm font-medium transition ${tab === t.key ? "border-brand-blue text-ink" : "border-transparent text-muted hover:text-ink"}`}
+            aria-current={tab === t.key ? "page" : undefined}
+          >
+            {t.label}
+          </button>
+        ))}
+      </nav>
 
-      {/* Professional warnings */}
-      <div className="grid gap-3 lg:grid-cols-2">
-        <div className="flex items-start gap-3 rounded-xl2 border border-amber-200 bg-amber-50/70 px-4 py-3">
-          <span className="mt-0.5 shrink-0 text-amber-600"><Icon name="alert" size={18} /></span>
-          <p className="text-sm text-ink">Tax calculations are prepared for internal review and CA verification.</p>
-        </div>
-        <div className="flex items-start gap-3 rounded-xl2 border border-blue-200 bg-blue-50/70 px-4 py-3">
-          <span className="mt-0.5 shrink-0 text-brand-blue"><Icon name="shield" size={18} /></span>
-          <p className="text-sm text-ink">Contract note and broker ledger reconciliation should be completed before filing.</p>
-        </div>
-      </div>
+      {tab === "summary" && (
+        <>
+          <Card title="By member" description="Realised result by tax head for the selected year. F&O is business income; intraday equity is speculative. Click a member to see their lots." padded={false}>
+            <DataTable columns={memberCols} rows={view.memberSummary.length > 1 ? [...view.memberSummary, memberTotal] : view.memberSummary} emptyMessage="No sales in this year." />
+          </Card>
+          <Card title="By year and type" padded={false}>
+            <DataTable columns={realisedCols} rows={realisedSummary} emptyMessage="No realised gains for the current filters." />
+          </Card>
+          <p className="text-xs text-muted">
+            Prepared for internal review and CA verification. Reconcile contract notes and the Angel ledger before filing.{" "}
+            {pendingReview > 0 && <span className="text-amber-600">{formatNumber(pendingReview)} imported trades still await review.</span>}
+          </p>
+        </>
+      )}
 
-      {/* Export placeholders */}
-      <Card title="Reports & Exports" description="Report generation arrives with the reporting service. Buttons are placeholders.">
-        <div className="flex flex-wrap gap-2">
-          <Button variant="outline" disabled leftIcon={<Icon name="download" size={16} />}>CA Excel Export</Button>
-          <Button variant="outline" disabled leftIcon={<Icon name="download" size={16} />}>Capital Gain Report PDF</Button>
-          <Button variant="outline" disabled leftIcon={<Icon name="download" size={16} />}>Broker-wise Trade Report</Button>
-          <Button variant="outline" disabled leftIcon={<Icon name="download" size={16} />}>PAN-wise Report</Button>
-        </div>
-      </Card>
+      {tab === "realised" && (
+        <Card title="Sold lots" description="Each sale matched to its FIFO buy lot, newest first." padded={false}>
+          <DataTable columns={closedCols} rows={filteredClosed} emptyMessage="No sold lots for the current filters." />
+          {more(filteredClosed.length, totals.closedLots)}
+        </Card>
+      )}
 
-      {/* Tables */}
-      <Card title="Realised Gains" description="Realised gain / loss grouped by financial year and gain type." padded={false}>
-        <DataTable columns={realisedCols} rows={realisedSummary} emptyMessage="No realised gains for the current filters." />
-      </Card>
+      {tab === "unrealised" && (
+        <Card title="Unrealised" description={`Open holdings at the last price. Unrealised gain ${formatPreciseINR(kpi.unrealised)} on priced rows.`} padded={false}>
+          <DataTable columns={holdingCols} rows={filteredHoldings} emptyMessage="No holdings for the current filters." />
+          {more(filteredHoldings.length, totals.holdings)}
+        </Card>
+      )}
 
-      <Card title="Unrealised Holdings" description="Open positions valued at latest price (where available)." padded={false}>
-        <DataTable columns={holdingCols} rows={filteredHoldings} emptyMessage="No holdings for the current filters." />
-        {more(filteredHoldings.length, totals.holdings)}
-      </Card>
-
-      <div className="grid gap-6 xl:grid-cols-2">
-        <Card title="Open Lots" description="FIFO buy lots still held." padded={false}>
+      {tab === "lots" && (
+        <Card title="Open lots" description={`${formatNumber(kpi.openLots)} FIFO buy lots still held, newest first.`} padded={false}>
           <DataTable columns={openCols} rows={filteredOpen} rowKey="buyTradeId" emptyMessage="No open lots." />
           {more(filteredOpen.length, totals.openLots)}
         </Card>
-        <Card title="Closed Lots" description="Matched buy → sell lots with realised gain." padded={false}>
-          <DataTable columns={closedCols} rows={filteredClosed} emptyMessage="No closed lots." />
-          {more(filteredClosed.length, totals.closedLots)}
+      )}
+
+      {tab === "trades" && (
+        <>
+          <Card title="Trades" description="Every trade from Angel and imported statements, newest first." padded={false}>
+            <DataTable columns={tradeCols} rows={filteredTrades} emptyMessage="No trades for the current filters." />
+            {more(filteredTrades.length, totals.trades)}
+          </Card>
+          {batches.length > 0 && (
+            <Card title="Import batches" padded={false}>
+              <DataTable columns={batchCols} rows={batches} emptyMessage="No import batches." />
+            </Card>
+          )}
+        </>
+      )}
+
+      {tab === "reports" && (
+        <Card title="Reports" description="Downloads follow the year, member and stock chosen above.">
+          <ul className="divide-y divide-line">
+            {[
+              { title: "CA Excel pack", text: "Summary by member, sold lots, unrealised holdings, open lots and trades in one workbook.", sheet: undefined },
+              { title: "Capital gains schedule", text: "Sold lots with buy and sell dates, holding days, STCG/LTCG and charges, for the return.", sheet: "realised" },
+              { title: "Broker-wise trade report", text: "Every trade by account and client code with charges and source.", sheet: "trades" },
+              { title: "PAN-wise summary", text: "STCG, LTCG, intraday and F&O business income per member and PAN.", sheet: "summary" },
+            ].map((r) => (
+              <li key={r.title} className="flex flex-wrap items-center gap-3 py-3">
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] font-semibold text-ink">{r.title}</span>
+                  <span className="block text-sm text-muted">{r.text}</span>
+                </span>
+                <Button variant="outline" size="sm" href={exportHref(r.sheet)} download leftIcon={<Icon name="download" size={14} />}>
+                  Excel
+                </Button>
+              </li>
+            ))}
+          </ul>
         </Card>
-      </div>
-
-      <Card title="Trade History" description="Normalised trade book across all imported sources." padded={false}>
-        <DataTable columns={tradeCols} rows={filteredTrades} emptyMessage="No trades for the current filters." />
-        {more(filteredTrades.length, totals.trades)}
-      </Card>
-
-      <Card title="Import Batches" description="Historical trade imports feeding the ledger." padded={false}>
-        <DataTable columns={batchCols} rows={batches} emptyMessage="No import batches." />
-      </Card>
+      )}
     </div>
   );
 }
