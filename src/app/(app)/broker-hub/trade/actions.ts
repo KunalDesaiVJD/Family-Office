@@ -5,7 +5,7 @@ import { revalidatePath } from "next/cache";
 
 import { appendAudit } from "@/lib/auditChain";
 import { canApproveOrder, checkersRequired, evaluateOrder } from "@/lib/controlPanel/evaluateOrder";
-import { orderTagFor, segmentForExchange, validateTicket, type DbTradingSegment } from "@/lib/trading/angelRules";
+import { marketClosedReason, orderTagFor, priceBandProblem, segmentForExchange, validateTicket, type DbTradingSegment } from "@/lib/trading/angelRules";
 import { recordStatusChange } from "@/lib/trading/orderLog";
 import { requireSession } from "@/server/auth/session";
 import { listApprovalPolicies, listPermissionGrants } from "@/server/data/controlPanel";
@@ -62,6 +62,15 @@ export async function submitOrder(_prev: TicketState, form: FormData): Promise<T
     tickSize: Number(instrument.tickSize),
   });
   if (problems.length) return { error: problems.join(" ") };
+
+  // Checks that would otherwise only fail at the exchange.
+  const closed = marketClosedReason(instrument.exchange);
+  if (closed) return { error: closed };
+  const live = await db.liveQuote.findUnique({ where: { exchange_token: { exchange, token } } });
+  if (live && Date.now() - live.updatedAt.getTime() < 10 * 60_000) {
+    const band = priceBandProblem(limitPrice, Number(live.lowerCircuit), Number(live.upperCircuit));
+    if (band) return { error: band };
+  }
 
   const orderValue = quantity * limitPrice;
   const todays = await db.order.findMany({

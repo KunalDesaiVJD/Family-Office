@@ -74,6 +74,7 @@ export interface AngelOrderRequest {
 export class AngelClient {
   private jwt = "";
   private refresh = "";
+  private feed = "";
   private loggedInAt = 0;
   private readonly throttle = new Throttle();
 
@@ -158,12 +159,24 @@ export class AngelClient {
     );
     this.jwt = String(data?.jwtToken ?? "");
     this.refresh = String(data?.refreshToken ?? "");
+    this.feed = String(data?.feedToken ?? "");
     if (!this.jwt) throw new AngelApiError("NO_TOKEN", "Angel did not return a session token.");
     this.loggedInAt = Date.now();
   }
 
   get hasSession(): boolean {
     return Boolean(this.jwt);
+  }
+
+  /** Headers for Angel's SmartStream WebSocket, or null without a session. */
+  streamHeaders(): Record<string, string> | null {
+    if (!this.jwt || !this.feed) return null;
+    return {
+      Authorization: this.jwt.startsWith("Bearer ") ? this.jwt : `Bearer ${this.jwt}`,
+      "x-api-key": this.credential.apiKey,
+      "x-client-code": this.credential.clientCode,
+      "x-feed-token": this.feed,
+    };
   }
 
   async logout(): Promise<void> {
@@ -173,12 +186,14 @@ export class AngelClient {
     } finally {
       this.jwt = "";
       this.refresh = "";
+      this.feed = "";
     }
   }
 
   dropSession(): void {
     this.jwt = "";
     this.refresh = "";
+    this.feed = "";
   }
 
   // --- reads ---------------------------------------------------------------

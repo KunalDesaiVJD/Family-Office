@@ -4,10 +4,12 @@ import { createContext, useContext, useEffect, useRef, type ReactNode } from "re
 import { useRouter } from "next/navigation";
 
 import type { LiveTopic } from "@api/live/notify";
+import type { LiveTick } from "@/lib/market/smartStream";
 
 export interface LiveEvent {
   topic: LiveTopic;
   ids?: string[];
+  q?: LiveTick[];
   at: number;
 }
 

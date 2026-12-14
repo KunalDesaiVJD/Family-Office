@@ -4,10 +4,14 @@
 // writes to the database and queues orders for it.
 //
 // Schedule (India time):
-//   every second   send approved orders, and cancellations
+//   every second   send approved orders, and cancellations (passing failures
+//                  retry for up to a minute)
+//   every 3 sec    confirm orders whose reply from Angel was lost
 //   every 3 sec    track open orders until executed, rejected or cancelled
-//   every second   live quotes and depth for watched, held and open symbols (every
-//                  minute outside market hours); chart candles on demand
+//   live           ticks from Angel's SmartStream WebSocket for watched, held
+//                  and open symbols, pushed to browsers as they arrive (the
+//                  quote API is polled every second only if the stream is
+//                  down); chart candles on demand
 //   every 5 min    sync funds, holdings, positions and fills (08:45 to 23:45)
 //   hourly         the same sync outside those hours
 //   every 2 min    import new Angel statements dropped in the report folders
@@ -105,6 +109,7 @@ async function main(): Promise<void> {
     await worker.sendCancels();
   });
   every(3_000, "Order tracking", () => worker.trackOpen());
+  every(3_000, "Order confirmation", () => worker.confirmUnanswered());
   startTradingTools(db, sessions, every);
   every(1_000, "Live quotes", quietly("Live quotes", () => market.refreshQuotes()));
   every(1_000, "Charts", () => market.refreshCandles());

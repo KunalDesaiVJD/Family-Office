@@ -1,5 +1,6 @@
 import type { QuoteView } from "@/server/data/market";
 import { pct, price, signed, tone } from "./format";
+import { FlashPrice } from "./FlashPrice";
 
 /** Nifty, Bank Nifty and Sensex, live. */
 export function IndexTicker({ indices, onSelect }: { indices: QuoteView[]; onSelect: (q: QuoteView) => void }) {
@@ -14,7 +15,7 @@ export function IndexTicker({ indices, onSelect }: { indices: QuoteView[]; onSel
         >
           <div className="text-[12px] font-medium text-muted">{q.symbol}</div>
           <div className="mt-1 flex items-baseline gap-2 tabular-nums">
-            <span className="text-lg font-semibold text-ink">{price(q.ltp)}</span>
+            <FlashPrice value={q.ltp} className="text-lg font-semibold text-ink" />
             <span className={`text-xs font-medium ${tone(q.change)}`}>
               {signed(q.change)} ({pct(q.changePct)})
             </span>

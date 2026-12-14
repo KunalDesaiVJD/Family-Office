@@ -13,10 +13,13 @@ import {
   type TerminalSnapshot,
 } from "@/app/(app)/broker-hub/trade/marketActions";
 import { OrderTicket, type TicketPreset } from "@/components/trading/OrderTicket";
+import { useLive } from "@/lib/live/LiveProvider";
 import { CANDLE_INTERVALS, DEFAULT_INTERVAL, INDEX_INSTRUMENTS, quoteKey, type Candle } from "@/lib/market/marketData";
+import { applyTick, type LiveTick } from "@/lib/market/smartStream";
 import type { QuoteView } from "@/server/data/market";
 import type { InstrumentOption } from "@/server/data/trading";
 import { CandleChart } from "./CandleChart";
+import { FlashPrice } from "./FlashPrice";
 import { pct, price, signed, tone } from "./format";
 import { IndexTicker } from "./IndexTicker";
 import { MarketDepthPanel } from "./MarketDepthPanel";
@@ -42,16 +45,55 @@ function withLive(candles: Candle[], quote: QuoteView | undefined): Candle[] {
   return [...candles.slice(0, -1), live];
 }
 
+type Ticks = Map<string, LiveTick>;
+
+/** Apply the newest tick to a quote, unless the quote is already newer. */
+function patch<Q extends QuoteView>(q: Q, ticks: Ticks): Q {
+  const t = ticks.get(q.key);
+  if (!t) return q;
+  if (q.feedTime && Date.parse(q.feedTime) > t.t) return q;
+  return applyTick(q, t);
+}
+
+/** Bring a terminal snapshot up to the latest ticks. */
+function patchSnapshot(s: TerminalSnapshot, ticks: Ticks): TerminalSnapshot {
+  if (ticks.size === 0) return s;
+  return {
+    ...s,
+    indices: s.indices.map((q) => patch(q, ticks)),
+    watchlist: s.watchlist.map((q) => patch(q, ticks)),
+    holdings: s.holdings.map((h) => {
+      const t = ticks.get(h.key) ?? ticks.get(quoteKey(h.exchange, h.token));
+      if (!t || !(t.l > 0)) return h;
+      const current = h.quantity * t.l;
+      const prevClose = t.pc && t.pc > 0 ? t.pc : 0;
+      const dayPnl = prevClose ? h.quantity * (t.l - prevClose) : h.dayPnl;
+      return {
+        ...h,
+        ltp: t.l,
+        current,
+        pnl: current - h.invested,
+        pnlPct: h.invested ? ((current - h.invested) / h.invested) * 100 : 0,
+        dayPnl,
+        dayPct: prevClose ? ((t.l - prevClose) / prevClose) * 100 : h.dayPct,
+      };
+    }),
+    quotesUpdatedAt: new Date().toISOString(),
+  };
+}
+
 function usePoll(fn: () => Promise<void>, ms: number, deps: unknown[]) {
   const saved = useRef(fn);
   saved.current = fn;
+  const gap = useRef(ms);
+  gap.current = ms;
   useEffect(() => {
     let stop = false;
     let timer: ReturnType<typeof setTimeout>;
     const tick = async () => {
       if (stop) return;
       if (document.visibilityState === "visible") await saved.current().catch(() => undefined);
-      if (!stop) timer = setTimeout(tick, ms);
+      if (!stop) timer = setTimeout(tick, gap.current);
     };
     void tick();
     return () => {
@@ -75,11 +117,28 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
   const [candles, setCandles] = useState<Candle[]>([]);
   const [ticket, setTicket] = useState<{ preset: TicketPreset; n: number } | null>(null);
 
+  // Live ticks pushed from the office PC (Angel SmartStream), newest per symbol.
+  const ticksRef = useRef<Ticks>(new Map());
+  const [tickCount, setTickCount] = useState(0);
+  const [lastTickAt, setLastTickAt] = useState(0);
+  useLive(["ticks"], (e) => {
+    if (!e.q?.length) return;
+    for (const t of e.q) ticksRef.current.set(t.k, t);
+    const ticks = new Map(e.q.map((t) => [t.k, t]));
+    setSnap((s) => patchSnapshot(s, ticks));
+    setChart((c) => (c ? { ...c, quote: patch(c.quote, ticks) } : c));
+    setLastTickAt(Date.now());
+    setTickCount((n) => n + 1);
+  });
+
+  // Holdings, orders and positions: a full reload every few seconds (and at
+  // once when an order changes, via the live channel). Prices come from ticks.
   const refresh = useCallback(async () => {
     const next = await loadTerminal();
-    if (next) setSnap(next);
+    if (next) setSnap(patchSnapshot(next, ticksRef.current));
   }, []);
-  usePoll(refresh, 2000, []);
+  usePoll(refresh, 4000, []);
+  useLive(["orders", "trades", "holdings", "positions", "funds"], () => void refresh());
 
   const selKey = quoteKey(selected.exchange, selected.token);
   const fetchedRef = useRef<string | null>(null);
@@ -96,9 +155,10 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
         setCandles(next.candles);
         fetchedRef.current = next.fetchedAt;
       }
-      setChart(next);
+      setChart({ ...next, quote: patch(next.quote, ticksRef.current) });
     },
-    1000,
+    // Candles refresh from the office PC; the price itself moves with each tick.
+    lastTickAt && Date.now() - lastTickAt < 10_000 ? 3000 : 1000,
     [selKey, interval],
   );
 
@@ -109,6 +169,7 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
 
   const trading = snap.trading;
   const stale = snap.quotesUpdatedAt ? Date.now() - Date.parse(snap.quotesUpdatedAt) > 15_000 : true;
+  const streaming = lastTickAt > 0 && Date.now() - lastTickAt < 10_000;
 
   return (
     <div className="space-y-4">
@@ -177,7 +238,7 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
             </div>
             <div className="flex items-center gap-4">
               <div className="text-right tabular-nums">
-                <div className={`text-2xl font-semibold ${tone(quote?.change ?? 0)}`}>{price(quote?.ltp)}</div>
+                <div className={`text-2xl font-semibold ${tone(quote?.change ?? 0)}`}><FlashPrice value={quote?.ltp} /></div>
                 <div className={`text-sm ${tone(quote?.change ?? 0)}`}>
                   {signed(quote?.change ?? 0)} ({pct(quote?.changePct ?? 0)})
                 </div>
@@ -204,8 +265,10 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
               ))}
             </div>
             <div className="flex items-center gap-2 text-xs text-muted">
-              <span className={`h-2 w-2 rounded-full ${stale ? "bg-slate-300" : "animate-pulse bg-emerald-500"}`} />
-              {quote?.updatedAt ? `Live · ${new Date(quote.updatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata" })}` : "Waiting for prices from the office PC"}
+              <span key={tickCount} className={`h-2 w-2 rounded-full ${stale && !streaming ? "bg-slate-300" : "bg-emerald-500 motion-safe:animate-[ping_0.6s_ease-out_1]"}`} />
+              {quote?.updatedAt
+                ? `${streaming ? "Streaming" : "Live"} · ${new Date(quote.feedTime ?? quote.updatedAt).toLocaleTimeString("en-IN", { timeZone: "Asia/Kolkata", hour12: false })}`
+                : "Waiting for prices from the office PC"}
             </div>
           </div>
           <div className="min-h-0 flex-1 px-3 pb-3 pt-2">

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@prisma/client";
+import type { LiveTick } from "../../../../src/lib/market/smartStream";
 
 /**
  * One real-time channel from the office server to every open portal.
@@ -12,7 +13,7 @@ import type { PrismaClient } from "@prisma/client";
  */
 export const LIVE_CHANNEL = "fwos_live";
 
-export const LIVE_TOPICS = ["resync", "quotes", "orders", "trades", "holdings", "positions", "funds"] as const;
+export const LIVE_TOPICS = ["resync", "quotes", "ticks", "orders", "trades", "holdings", "positions", "funds"] as const;
 export type LiveTopic = (typeof LIVE_TOPICS)[number];
 
 export interface LiveMessage {
@@ -20,6 +21,8 @@ export interface LiveMessage {
   topic: LiveTopic;
   /** Optional ids the change touched (e.g. broker account ids); kept short. */
   ids?: string[];
+  /** Topic "ticks" only: the live prices themselves (public market data). */
+  q?: LiveTick[];
   at: number;
 }
 
@@ -41,5 +44,19 @@ export async function notifyLive(
     await db.$executeRaw`SELECT pg_notify(${LIVE_CHANNEL}, ${JSON.stringify(msg)})`;
   } catch {
     // ignore
+  }
+}
+
+/**
+ * Live price ticks for every open portal. Market prices are public, so they
+ * go to all tenants ("*"). The caller keeps each batch under 8 KB.
+ */
+export async function notifyTicks(db: Pick<PrismaClient, "$executeRaw">, ticks: LiveTick[]): Promise<void> {
+  if (ticks.length === 0) return;
+  const msg: LiveMessage = { tenantId: "*", topic: "ticks", q: ticks, at: Date.now() };
+  try {
+    await db.$executeRaw`SELECT pg_notify(${LIVE_CHANNEL}, ${JSON.stringify(msg)})`;
+  } catch {
+    // ignore: the next tick replaces it
   }
 }
