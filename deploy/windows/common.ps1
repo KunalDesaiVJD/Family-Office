@@ -133,11 +133,27 @@ function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 function Get-PwshPath {
     $machine = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
     if (Test-Path $machine) { return $machine }
-    Write-Warn2 'Installing PowerShell 7 for all users (the background tasks need it).'
-    winget install --id Microsoft.PowerShell -e --source winget --scope machine --accept-source-agreements --accept-package-agreements | Out-Host
+    Write-Warn2 'Installing PowerShell 7 for all users (MSI from GitHub; the background tasks need it).'
+    # winget may pick the Store (MSIX) package, which SYSTEM cannot run, so use the MSI.
+    $rel   = Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest' -Headers @{ 'User-Agent' = 'fwos-install' }
+    $asset = $rel.assets | Where-Object { $_.name -match '^PowerShell-[\d.]+-win-x64\.msi$' } | Select-Object -First 1
+    if (-not $asset) { throw 'Could not find the PowerShell 7 MSI in the latest GitHub release.' }
+    New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+    $msi = Join-Path $TempDir 'fwos-powershell-x64.msi'
+    try {
+        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $msi
+        if ($asset.PSObject.Properties['digest'] -and $asset.digest -match '^sha256:(.+)$') {
+            if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $Matches[1].ToUpper()) { throw 'PowerShell MSI checksum does not match. Not installing.' }
+        }
+        $sig = Get-AuthenticodeSignature $msi
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'PowerShell MSI is not signed by Microsoft. Not installing.' }
+        $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', 'ADD_PATH=1') -Wait -PassThru
+        if ($p.ExitCode -notin 0, 3010) { throw "PowerShell MSI install failed (exit code $($p.ExitCode))." }
+    } finally { Remove-Item $msi -Force -ErrorAction SilentlyContinue }
     if (-not (Test-Path $machine)) {
-        throw "PowerShell 7 is not at $machine. Install the MSI from https://aka.ms/powershell-release?tag=stable and re-run."
+        throw "PowerShell 7 is still not at $machine. Install the MSI from https://aka.ms/powershell-release?tag=stable and re-run."
     }
+    Write-Ok "Installed $($asset.name)."
     return $machine
 }
 
