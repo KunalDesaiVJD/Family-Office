@@ -20,7 +20,7 @@ export function OrderActions({ row, userId }: { row: TradeOrderRow; userId: stri
         )}
         <form action={rejectOrder}>
           {id}
-          <button type="submit" className={`${btn} border border-line bg-white text-ink hover:bg-slate-50`}>{own ? "Withdraw" : "Decline"}</button>
+          <button type="submit" className={`${btn} border border-line bg-card text-ink hover:bg-raised`}>{own ? "Withdraw" : "Decline"}</button>
         </form>
       </div>
     );
@@ -29,7 +29,7 @@ export function OrderActions({ row, userId }: { row: TradeOrderRow; userId: stri
     return (
       <form action={cancelOrder} className="flex justify-end">
         {id}
-        <button type="submit" className={`${btn} border border-line bg-white text-ink hover:bg-slate-50`}>Cancel</button>
+        <button type="submit" className={`${btn} border border-line bg-card text-ink hover:bg-raised`}>Cancel</button>
       </form>
     );
   }

@@ -73,9 +73,9 @@ export const navItems: NavItem[] = navSections.flatMap((s) => s.items);
 /** Phone bottom tab bar: the screens used most on the move. "More" opens the full menu. */
 export const mobileTabs: NavItem[] = [
   { label: "Home", href: ROUTES.dashboard, icon: "dashboard" },
-  { label: "Broker", href: ROUTES.brokerHub, icon: "broker" },
+  { label: "Watchlist", href: ROUTES.brokerTrade, icon: "chart" },
+  { label: "Portfolio", href: ROUTES.stockView, icon: "pie" },
   { label: "Funds", href: ROUTES.fundsRegister, icon: "cash" },
-  { label: "Approvals", href: ROUTES.workflowCentre, icon: "workflow" },
 ];
 
 /** Title of the screen at `pathname`: the nav item with the longest matching path. */

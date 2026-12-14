@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
+import { THEME_COLORS, themeBootScript } from "@/components/theme/theme";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -22,14 +23,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Wealth OS",
-    // Dark status-bar text over the light app header.
-    statusBarStyle: "default",
+    // Status bar follows the app's own header colour in either theme.
+    statusBarStyle: "black-translucent",
   },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f7fb",
+  themeColor: THEME_COLORS.dark,
   width: "device-width",
   initialScale: 1,
   // Draw under the notch / home indicator; layout pads with safe-area insets.
@@ -40,7 +41,12 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className={inter.variable}>
+    // The theme class is set before paint by the boot script, so React must
+    // not complain that the server rendered <html> without it.
+    <html lang="en" className={`${inter.variable} dark`} suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
+      </head>
       <body className="font-sans text-ink antialiased">
         {children}
         <ServiceWorkerRegister />

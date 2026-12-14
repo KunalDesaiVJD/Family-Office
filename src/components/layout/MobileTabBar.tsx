@@ -23,7 +23,7 @@ export function MobileTabBar({ onMoreClick }: MobileTabBarProps) {
   return (
     <nav
       aria-label="Primary"
-      className="fw-glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/[0.06] pb-[env(safe-area-inset-bottom)] lg:hidden"
+      className="fw-glass fixed inset-x-0 bottom-0 z-40 border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {mobileTabs.map((tab) => {

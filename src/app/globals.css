@@ -3,8 +3,40 @@
 @tailwind utilities;
 
 @layer base {
+  /* Theme tokens (space-separated RGB for Tailwind alpha). Light is the
+     approved Enterprise Blue Green palette; dark is the trading night mode. */
   :root {
     color-scheme: light;
+    --fw-surface: 245 247 251;
+    --fw-card: 255 255 255;
+    --fw-raised: 248 250 252;
+    --fw-ink: 17 24 39;
+    --fw-muted: 102 112 133;
+    --fw-line: 229 231 235;
+    --fw-up: 5 150 105;
+    --fw-down: 220 38 38;
+    --fw-grid: #eef0f4;
+    --fw-wash-a: rgba(37, 99, 235, 0.06);
+    --fw-wash-b: rgba(16, 185, 129, 0.05);
+    --fw-shadow-card: 0 0 0 1px rgba(17, 24, 39, 0.04), 0 1px 2px rgba(17, 24, 39, 0.04), 0 6px 20px -6px rgba(17, 24, 39, 0.06);
+    --fw-shadow-soft: 0 0 0 1px rgba(17, 24, 39, 0.05), 0 2px 4px rgba(17, 24, 39, 0.04), 0 16px 40px -12px rgba(17, 24, 39, 0.14);
+  }
+
+  html.dark {
+    color-scheme: dark;
+    --fw-surface: 8 13 24;
+    --fw-card: 15 22 38;
+    --fw-raised: 21 30 50;
+    --fw-ink: 232 237 247;
+    --fw-muted: 138 150 173;
+    --fw-line: 32 43 66;
+    --fw-up: 52 211 153;
+    --fw-down: 248 113 113;
+    --fw-grid: #1a2438;
+    --fw-wash-a: rgba(37, 99, 235, 0.10);
+    --fw-wash-b: rgba(16, 185, 129, 0.05);
+    --fw-shadow-card: 0 0 0 1px rgba(255, 255, 255, 0.03), 0 8px 24px -12px rgba(0, 0, 0, 0.6);
+    --fw-shadow-soft: 0 0 0 1px rgba(255, 255, 255, 0.05), 0 18px 48px -16px rgba(0, 0, 0, 0.7);
   }
 
   html {
@@ -25,12 +57,12 @@
   }
 
   body {
-    color: #111827;
-    background-color: #f5f7fb;
+    color: rgb(var(--fw-ink));
+    background-color: rgb(var(--fw-surface));
     /* Approved soft blue + green wash, kept faint so content leads. */
     background-image:
-      radial-gradient(1100px circle at 0% -20%, rgba(37, 99, 235, 0.06), transparent 50%),
-      radial-gradient(900px circle at 100% -10%, rgba(16, 185, 129, 0.05), transparent 45%);
+      radial-gradient(1100px circle at 0% -20%, var(--fw-wash-a), transparent 50%),
+      radial-gradient(900px circle at 100% -10%, var(--fw-wash-b), transparent 45%);
     background-attachment: fixed;
     font-feature-settings: "cv11", "ss01", "ss03";
     -webkit-font-smoothing: antialiased;
@@ -81,16 +113,84 @@
 @layer components {
   /* Shared form field look. Use via fieldClass / labelClass in components/ui/form. */
   .fw-field {
-    @apply h-11 w-full rounded-xl border border-slate-200 bg-white/90 px-3.5 text-base text-ink shadow-[inset_0_1px_1px_rgba(17,24,39,0.03)] transition duration-200 ease-smooth placeholder:text-slate-400 hover:border-slate-300 focus:border-brand-blue/60 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-blue/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-muted sm:h-10 sm:text-sm;
+    @apply h-11 w-full rounded-xl border border-line bg-card px-3.5 text-base text-ink shadow-[inset_0_1px_1px_rgba(17,24,39,0.03)] transition duration-200 ease-smooth placeholder:text-muted/70 hover:border-muted/40 focus:border-brand-blue/60 focus:outline-none focus:ring-4 focus:ring-brand-blue/10 disabled:cursor-not-allowed disabled:bg-raised disabled:text-muted sm:h-10 sm:text-sm;
   }
   .fw-label {
-    @apply mb-1.5 block text-[13px] font-medium text-slate-600;
+    @apply mb-1.5 block text-[13px] font-medium text-muted;
   }
   /* Translucent material for bars that float over content. */
   .fw-glass {
-    @apply bg-white/70 backdrop-blur-xl backdrop-saturate-150;
+    @apply bg-card/70 backdrop-blur-xl backdrop-saturate-150;
   }
 }
+
+/*
+ * Night mode for screens written with light utility classes. Plain white
+ * cards and pale tints map onto the dark palette here, so every page follows
+ * the theme without a dark: variant on each element. Classes inside the
+ * always-dark sidebar (white at low alpha) are left alone on purpose.
+ */
+html.dark .bg-white,
+html.dark .bg-white\/90,
+html.dark .bg-white\/80,
+html.dark .focus\:bg-white:focus,
+html.dark .hover\:bg-white:hover { background-color: rgb(var(--fw-card)); }
+html.dark .bg-slate-50,
+html.dark .bg-slate-50\/40,
+html.dark .bg-slate-50\/50,
+html.dark .bg-slate-50\/60,
+html.dark .bg-slate-50\/70,
+html.dark .bg-slate-100,
+html.dark .hover\:bg-slate-50:hover,
+html.dark .hover\:bg-slate-50\/80:hover,
+html.dark .hover\:bg-slate-100:hover,
+html.dark .disabled\:bg-slate-50:disabled { background-color: rgb(var(--fw-raised)); }
+html.dark .bg-slate-900\/\[0\.035\],
+html.dark .bg-slate-900\/\[0\.04\],
+html.dark .bg-slate-900\/\[0\.045\],
+html.dark .bg-slate-900\/\[0\.05\],
+html.dark .bg-slate-900\/\[0\.06\],
+html.dark .hover\:bg-slate-900\/\[0\.05\]:hover,
+html.dark .bg-slate-500\/\[0\.08\] { background-color: rgba(255, 255, 255, 0.06); }
+html.dark .border-slate-100,
+html.dark .border-slate-200,
+html.dark .hover\:border-slate-300:hover,
+html.dark .divide-slate-100 > * + *,
+html.dark .border-slate-900\/\[0\.06\] { border-color: rgb(var(--fw-line)); }
+html.dark .ring-white { --tw-ring-color: rgb(var(--fw-card)); }
+html.dark .text-slate-600 { color: rgb(var(--fw-muted)); }
+html.dark .placeholder\:text-slate-400::placeholder { color: rgb(var(--fw-muted)); }
+html.dark .text-emerald-600,
+html.dark .text-emerald-700 { color: rgb(var(--fw-up)); }
+html.dark .text-red-500,
+html.dark .text-red-600,
+html.dark .text-red-700 { color: rgb(var(--fw-down)); }
+html.dark .text-amber-600,
+html.dark .text-amber-700,
+html.dark .text-amber-900 { color: #fbbf24; }
+html.dark .bg-emerald-50,
+html.dark .bg-emerald-50\/40,
+html.dark .bg-emerald-50\/60,
+html.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.12); }
+html.dark .bg-red-50,
+html.dark .bg-red-50\/40,
+html.dark .bg-red-50\/60,
+html.dark .bg-red-100 { background-color: rgba(239, 68, 68, 0.12); }
+html.dark .bg-amber-50,
+html.dark .bg-amber-50\/60,
+html.dark .bg-amber-50\/70 { background-color: rgba(245, 158, 11, 0.10); }
+html.dark .bg-blue-50,
+html.dark .bg-blue-50\/50,
+html.dark .bg-blue-50\/60,
+html.dark .bg-blue-50\/70 { background-color: rgba(59, 130, 246, 0.14); }
+html.dark .border-emerald-100,
+html.dark .border-emerald-200 { border-color: rgba(16, 185, 129, 0.3); }
+html.dark .border-red-100 { border-color: rgba(239, 68, 68, 0.3); }
+html.dark .border-amber-200 { border-color: rgba(245, 158, 11, 0.3); }
+html.dark .border-blue-100,
+html.dark .border-blue-200 { border-color: rgba(59, 130, 246, 0.3); }
+html.dark * { scrollbar-color: #2a3654 transparent; }
+html.dark *::-webkit-scrollbar-thumb { background-color: #2a3654; }
 
 @layer utilities {
   /* Numeric alignment for financial tables */
@@ -108,3 +208,7 @@
     transition-duration: 0.01ms !important;
   }
 }
+html.dark .text-brand-navy { color: #c7d7fe; }
+html.dark .text-brand-royal,
+html.dark .hover\:text-brand-royal:hover { color: #93b4fd; }
+html.dark .text-brand-blue { color: #60a5fa; }

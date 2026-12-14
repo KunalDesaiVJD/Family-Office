@@ -4,9 +4,10 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
 import { screenTitle } from "@/lib/nav";
-import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/auth/AuthContext";
 import { signOut } from "@/app/login/actions";
+import { ThemeToggle } from "@/components/theme/ThemeToggle";
+import { MarketClock } from "./MarketClock";
 
 interface TopbarProps {
   onMenuClick: () => void;
@@ -44,7 +45,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   }, []);
 
   return (
-    <header className="fw-glass sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-slate-900/[0.06] px-4 pt-[env(safe-area-inset-top)] sm:px-8 lg:px-12">
+    <header className="fw-glass sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-line px-4 pt-[env(safe-area-inset-top)] sm:px-8 lg:px-12">
       {/* Phones: app-style bar with the screen title in the middle */}
       <button
         onClick={onMenuClick}
@@ -74,7 +75,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
       <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
         {/* Tenant switcher (single tenant today; SaaS-ready) */}
-        <button className="hidden h-9 items-center gap-2 rounded-full bg-white px-2 pr-3 text-[13px] font-medium text-ink shadow-[0_0_0_1px_rgba(17,24,39,0.08)] transition-colors hover:bg-slate-50 md:flex">
+        <button className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line transition-colors hover:bg-raised md:flex">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-navy text-[10px] font-semibold text-white">
             {initialsOf(tenantName)}
           </span>
@@ -82,12 +83,12 @@ export function Topbar({ onMenuClick }: TopbarProps) {
           <Icon name="chevronDown" size={14} className="text-muted" />
         </button>
 
-        {/* Environment badge */}
-        <span className="hidden lg:block">
-          <Badge tone="success" dot>
-            Live
-          </Badge>
+        {/* India time and market state */}
+        <span className="hidden xl:block">
+          <MarketClock />
         </span>
+
+        <ThemeToggle />
 
         {/* Notifications */}
         <button
@@ -95,12 +96,12 @@ export function Topbar({ onMenuClick }: TopbarProps) {
           aria-label="Notifications"
         >
           <Icon name="bell" size={18} />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-green ring-2 ring-white" />
+          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-green ring-2 ring-card" />
         </button>
 
         {/* User */}
         <div className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-navy to-brand-royal text-xs font-semibold text-white ring-2 ring-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-navy to-brand-royal text-xs font-semibold text-white ring-2 ring-card">
             {userInitials}
           </span>
           <div className="hidden leading-tight sm:block">

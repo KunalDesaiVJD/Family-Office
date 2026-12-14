@@ -24,8 +24,8 @@ const variants: Record<ButtonVariant, string> = {
   primary: "bg-brand-blue text-white shadow-button hover:bg-[#1d4fd8]",
   secondary: "bg-brand-navy text-white shadow-button hover:bg-[#0f2140]",
   outline:
-    "bg-white text-ink shadow-[0_0_0_1px_rgba(17,24,39,0.1),0_1px_2px_rgba(17,24,39,0.05)] hover:bg-slate-50",
-  ghost: "text-brand-blue hover:bg-brand-blue/[0.07]",
+    "bg-card text-ink shadow-[0_0_0_1px_rgba(17,24,39,0.1),0_1px_2px_rgba(17,24,39,0.05)] hover:bg-raised dark:shadow-[0_0_0_1px_rgba(255,255,255,0.1)]",
+  ghost: "text-brand-blue hover:bg-brand-blue/[0.07] dark:text-blue-400",
 };
 
 const sizes: Record<ButtonSize, string> = {

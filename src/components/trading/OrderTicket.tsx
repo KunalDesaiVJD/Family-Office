@@ -2,10 +2,10 @@
 
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 
-import { Button } from "@/components/ui";
-import { PRODUCT_LABELS, PRODUCT_TYPES, validateTicket } from "@/lib/trading/angelRules";
+import { PRODUCT_LABELS, PRODUCT_TYPES, marketClosedReason, priceBandProblem, validateTicket } from "@/lib/trading/angelRules";
 import { formatINR } from "@/lib/format";
 import { findInstruments, submitOrder, type TicketState } from "@/app/(app)/broker-hub/trade/actions";
+import type { QuoteView } from "@/server/data/market";
 import type { InstrumentOption, TradeAccount } from "@/server/data/trading";
 
 import { fieldClass as field, labelClass as labelCls } from "@/components/ui/form";
@@ -29,7 +29,7 @@ function toTick(price: number, tick: number): string {
  * buttons) the symbol, side and price start filled in; remount it with a new
  * key to load another preset.
  */
-export function OrderTicket({ accounts, preset, compact = false }: { accounts: TradeAccount[]; preset?: TicketPreset; compact?: boolean }) {
+export function OrderTicket({ accounts, preset, compact = false, quote = null }: { accounts: TradeAccount[]; preset?: TicketPreset; compact?: boolean; quote?: QuoteView | null }) {
   const [state, action, pending] = useActionState<TicketState, FormData>(submitOrder, {});
   const [query, setQuery] = useState(preset?.instrument.symbol ?? "");
   const [options, setOptions] = useState<InstrumentOption[]>([]);
@@ -80,9 +80,42 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
     [instrument, productType, quantity, price],
   );
 
+  // What the ticket can check before sending. The office PC repeats every
+  // check, and the Control Panel approval rules run when the order is placed.
+  const funds = account ? account.netMargin || account.availableCash : 0;
+  const closed = instrument ? marketClosedReason(instrument.exchange) : null;
+  const sameQuote = quote && instrument && quote.exchange === instrument.exchange && quote.token === instrument.token;
+  const band = sameQuote && Number(price) > 0 && quote.upperCircuit > 0 ? priceBandProblem(Number(price), quote.lowerCircuit, quote.upperCircuit) : null;
+  const checks: { label: string; ok: boolean | null }[] = instrument && Number(quantity) > 0 && Number(price) > 0
+    ? [
+        { label: "Limit order, valid for the day", ok: true },
+        { label: problems.length ? problems[0] : "Lot and tick size", ok: problems.length === 0 },
+        { label: closed ?? "Exchange open", ok: closed === null },
+        ...(sameQuote ? [{ label: band ?? "Inside today's circuit limits", ok: band === null }] : []),
+        ...(side === "BUY" && account
+          ? [{ label: value <= funds ? `Angel funds cover it (${formatINR(funds)})` : `Angel funds short: ${formatINR(funds)} available`, ok: value <= funds }]
+          : []),
+      ]
+    : [];
+
   return (
     <form action={action} className="space-y-4">
-      <div className={compact ? "grid gap-3" : "grid gap-4 sm:grid-cols-2"}>
+      <div className="grid grid-cols-2 gap-1 rounded-full bg-slate-900/[0.05] p-1">
+        {(["BUY", "SELL"] as const).map((sd) => (
+          <button
+            key={sd}
+            type="button"
+            onClick={() => setSide(sd)}
+            className={`h-9 rounded-full text-sm font-semibold transition-colors ${
+              side === sd ? (sd === "BUY" ? "bg-emerald-500 text-white shadow-button" : "bg-red-500 text-white shadow-button") : "text-muted hover:text-ink"
+            }`}
+          >
+            {sd === "BUY" ? "Buy" : "Sell"}
+          </button>
+        ))}
+      </div>
+      <input type="hidden" name="side" value={side} />
+      <div className="grid gap-3">
         <div>
           <label className={labelCls} htmlFor="account">Account</label>
           <select id="account" name="account" className={field} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -96,28 +129,6 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
               {account.lastSyncedAt ? "" : " (not synced yet)"}
             </p>
           )}
-        </div>
-        <div>
-          <span className={labelCls}>Side</span>
-          <div className="grid grid-cols-2 gap-2">
-            {(["BUY", "SELL"] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setSide(s)}
-                className={`h-10 rounded-xl border text-sm font-semibold ${
-                  side === s
-                    ? s === "BUY"
-                      ? "border-emerald-500 bg-emerald-50 text-emerald-700"
-                      : "border-red-400 bg-red-50 text-red-600"
-                    : "border-line bg-white text-muted"
-                }`}
-              >
-                {s === "BUY" ? "Buy" : "Sell"}
-              </button>
-            ))}
-          </div>
-          <input type="hidden" name="side" value={side} />
         </div>
       </div>
 
@@ -135,12 +146,12 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
           }}
         />
         {!instrument && options.length > 0 && (
-          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-white shadow-card">
+          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-card shadow-card">
             {options.map((o) => (
               <li key={`${o.exchange}-${o.token}`}>
                 <button
                   type="button"
-                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-slate-50"
+                  className="flex w-full items-center justify-between px-3 py-2 text-left text-sm hover:bg-raised"
                   onClick={() => {
                     setInstrument(o);
                     setQuery(o.symbol);
@@ -186,18 +197,34 @@ export function OrderTicket({ accounts, preset, compact = false }: { accounts: T
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
-        <span className="text-muted">
-          Limit order, valid for the day.{" "}
-          {value > 0 && <span className="font-semibold text-ink">Order value {formatINR(value)}</span>}
-        </span>
-        <Button type="submit" disabled={pending || !instrument || problems.length > 0 || !quantity || !price}>
-          {pending ? "Submitting..." : `${side === "BUY" ? "Buy" : "Sell"} ${instrument?.symbol ?? ""}`.trim()}
-        </Button>
+      {checks.length > 0 && (
+        <ul className="space-y-1.5 rounded-xl bg-raised px-4 py-3 text-[12.5px]" aria-label="Checks before sending">
+          {checks.map((c) => (
+            <li key={c.label} className="flex items-start gap-2">
+              <span className={`mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white ${c.ok ? "bg-emerald-500" : "bg-amber-500"}`} aria-hidden>
+                {c.ok ? "✓" : "!"}
+              </span>
+              <span className={c.ok ? "text-muted" : "font-medium text-amber-700"}>{c.label}</span>
+            </li>
+          ))}
+          <li className="pl-6 text-[11.5px] text-muted">Approval rules from the Control Panel are applied when you place it.</li>
+        </ul>
+      )}
+
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-muted">Order value</span>
+        <span className="font-semibold tabular-nums text-ink">{value > 0 ? formatINR(value) : "–"}</span>
       </div>
 
-      {problems.length > 0 && <p className="text-sm text-amber-700">{problems.join(" ")}</p>}
-      {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
+      <button
+        type="submit"
+        disabled={pending || !instrument || problems.length > 0 || !quantity || !price}
+        className={`h-12 w-full rounded-2xl text-[15px] font-semibold text-white shadow-button transition active:scale-[0.98] disabled:opacity-45 ${side === "BUY" ? "bg-emerald-500 hover:bg-emerald-600" : "bg-red-500 hover:bg-red-600"}`}
+      >
+        {pending ? "Sending to the office PC..." : `${side === "BUY" ? "Buy" : "Sell"} ${instrument?.symbol ?? ""}`.trim()}
+      </button>
+
+            {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
       {state.ok && <p role="status" className="text-sm text-emerald-700">{state.ok}</p>}
     </form>
   );

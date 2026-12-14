@@ -52,9 +52,9 @@ function Summary({ holdings }: { holdings: HoldingView[] }) {
   return (
     <div className="grid grid-cols-2 gap-px overflow-hidden border-b border-line bg-line lg:grid-cols-4">
       {tiles.map((t) => (
-        <div key={t.label} className="bg-white px-5 py-4">
+        <div key={t.label} className="bg-card px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="text-xs font-medium text-muted">{t.label}</div>
-          <div className={`mt-1 text-lg font-semibold tabular-nums ${t.tone ?? "text-ink"}`}>
+          <div className={`mt-1 text-base font-semibold tabular-nums sm:text-lg ${t.tone ?? "text-ink"}`}>
             {t.value} {t.sub && <span className="text-xs font-medium">{t.sub}</span>}
           </div>
         </div>
@@ -73,6 +73,39 @@ function TradeButtons({ instrument, onTrade, ltp, qty }: { instrument: Instrumen
   );
 }
 
+interface PhoneRow {
+  key: string;
+  title: string;
+  sub: string;
+  value: string;
+  change: string;
+  tone: string;
+  onClick?: () => void;
+}
+
+/** Phone rows: name and detail on the left, value and gain on the right. */
+function PhoneList({ rows, empty }: { rows: PhoneRow[]; empty: string }) {
+  return (
+    <ul className="divide-y divide-line md:hidden">
+      {rows.length === 0 && <li className="px-4 py-10 text-center text-sm text-muted">{empty}</li>}
+      {rows.map((r) => (
+        <li key={r.key}>
+          <button type="button" onClick={r.onClick} className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-raised">
+            <div className="min-w-0">
+              <div className="truncate text-[15px] font-semibold text-ink">{r.title}</div>
+              <div className="truncate text-xs text-muted">{r.sub}</div>
+            </div>
+            <div className="shrink-0 text-right tabular-nums">
+              <div className="text-[15px] font-semibold text-ink">{r.value}</div>
+              <div className={`text-xs font-medium ${r.tone}`}>{r.change}</div>
+            </div>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** Holdings, positions and orders under the chart, all live. */
 export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, onSelect }: Props) {
   const open = orders.filter((o) => OPEN.includes(o.status));
@@ -86,16 +119,16 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
   ];
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
-      <div className="flex gap-1 border-b border-line px-3">
+    <div className="overflow-hidden rounded-xl2 bg-card shadow-card">
+      <div className="flex gap-1 overflow-x-auto border-b border-line px-3">
         {tabs.map((t) => (
           <button
             key={t.key}
             type="button"
             onClick={() => setTab(t.key)}
-            className={`-mb-px border-b-2 px-3 py-3 text-sm font-medium ${tab === t.key ? "border-brand-blue text-brand-blue" : "border-transparent text-muted hover:text-ink"}`}
+            className={`-mb-px shrink-0 whitespace-nowrap border-b-2 px-3 py-3 text-sm font-medium ${tab === t.key ? "border-brand-blue text-brand-blue" : "border-transparent text-muted hover:text-ink"}`}
           >
-            {t.label} <span className="ml-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-xs text-muted">{t.count}</span>
+            {t.label} <span className="ml-1 rounded-md bg-raised px-1.5 py-0.5 text-xs text-muted">{t.count}</span>
           </button>
         ))}
       </div>
@@ -103,9 +136,21 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
       {tab === "holdings" && (
         <>
           <Summary holdings={holdings} />
-          <div className="overflow-x-auto">
+          <PhoneList
+            empty="No holdings synced from Angel yet."
+            rows={holdings.map((h) => ({
+              key: h.key,
+              title: h.symbol,
+              sub: `${h.account} · ${h.quantity.toLocaleString("en-IN")} @ ${price(h.avgPrice)}`,
+              value: price(h.current),
+              change: `${signed(h.pnl)} (${pct(h.pnlPct)})`,
+              tone: tone(h.pnl),
+              onClick: h.instrument ? () => onSelect(h.instrument!) : undefined,
+            }))}
+          />
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full text-sm">
-              <thead className="bg-slate-50 text-left">
+              <thead className="bg-raised text-left">
                 <tr>
                   <th className={th}>Name</th>
                   <th className={`${th} text-right`}>Qty</th>
@@ -123,7 +168,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                   <tr><td colSpan={9} className="px-4 py-10 text-center text-muted">No holdings synced from Angel yet.</td></tr>
                 )}
                 {holdings.map((h) => (
-                  <tr key={h.key} className="hover:bg-slate-50">
+                  <tr key={h.key} className="hover:bg-raised">
                     <td className="px-4 py-3">
                       <button type="button" className="text-left" onClick={() => h.instrument && onSelect(h.instrument)}>
                         <div className="font-semibold text-ink">{h.symbol}</div>
@@ -147,9 +192,22 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
       )}
 
       {tab === "positions" && (
-        <div className="overflow-x-auto">
+        <>
+        <PhoneList
+          empty="No positions today."
+          rows={positions.map((p) => ({
+            key: p.key,
+            title: p.symbol,
+            sub: `${p.account} · ${PRODUCT_LABELS[p.productType] ?? p.productType} · ${p.netQty.toLocaleString("en-IN")} @ ${price(p.avgPrice)}`,
+            value: price(p.ltp),
+            change: signed(p.pnl),
+            tone: tone(p.pnl),
+            onClick: p.instrument ? () => onSelect(p.instrument!) : undefined,
+          }))}
+        />
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left">
+            <thead className="bg-raised text-left">
               <tr>
                 <th className={th}>Name</th>
                 <th className={th}>Product</th>
@@ -165,7 +223,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                 <tr><td colSpan={7} className="px-4 py-10 text-center text-muted">No positions today.</td></tr>
               )}
               {positions.map((p) => (
-                <tr key={p.key} className="hover:bg-slate-50">
+                <tr key={p.key} className="hover:bg-raised">
                   <td className="px-4 py-3"><div className="font-semibold text-ink">{p.symbol}</div><div className="text-xs text-muted">{p.account} · {p.exchange}</div></td>
                   <td className="px-4 py-3 text-muted">{PRODUCT_LABELS[p.productType] ?? p.productType}</td>
                   <td className={`${td} text-right`}>{p.netQty.toLocaleString("en-IN")}</td>
@@ -178,12 +236,35 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
             </tbody>
           </table>
         </div>
+        </>
       )}
 
       {(tab === "open" || tab === "history") && (
-        <div className="overflow-x-auto">
+        <>
+        <ul className="divide-y divide-line md:hidden">
+          {(tab === "open" ? open : history).length === 0 && (
+            <li className="px-4 py-10 text-center text-sm text-muted">{tab === "open" ? "No open orders." : "No orders in the last 7 days."}</li>
+          )}
+          {(tab === "open" ? open : history).map((o) => (
+            <li key={o.id} className="space-y-2 px-4 py-3.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[15px]">
+                    <span className={o.side === "BUY" ? "font-semibold text-up" : "font-semibold text-down"}>{o.side === "BUY" ? "Buy" : "Sell"}</span>{" "}
+                    <span className="font-semibold text-ink">{o.symbol}</span>
+                  </div>
+                  <div className="text-xs text-muted">{o.account} · {o.quantity.toLocaleString("en-IN")}{o.filledQuantity ? ` (${o.filledQuantity.toLocaleString("en-IN")} filled)` : ""} @ {price(o.limitPrice)}</div>
+                </div>
+                <Badge tone={ORDER_STATUS[o.status].tone} dot>{ORDER_STATUS[o.status].label}</Badge>
+              </div>
+              {o.reason && <div className="text-xs text-muted">{o.reason}</div>}
+              <OrderActions row={o} userId={userId} />
+            </li>
+          ))}
+        </ul>
+        <div className="hidden overflow-x-auto md:block">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-left">
+            <thead className="bg-raised text-left">
               <tr>
                 <th className={th}>Time</th>
                 <th className={th}>Order</th>
@@ -198,10 +279,10 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                 <tr><td colSpan={6} className="px-4 py-10 text-center text-muted">{tab === "open" ? "No open orders." : "No orders in the last 7 days."}</td></tr>
               )}
               {(tab === "open" ? open : history).map((o) => (
-                <tr key={o.id} className="align-top hover:bg-slate-50">
+                <tr key={o.id} className="align-top hover:bg-raised">
                   <td className="px-4 py-3 text-muted">{formatDateTime(o.createdAt)}</td>
                   <td className="px-4 py-3">
-                    <span className={o.side === "BUY" ? "font-semibold text-emerald-600" : "font-semibold text-red-500"}>{o.side === "BUY" ? "Buy" : "Sell"}</span>{" "}
+                    <span className={o.side === "BUY" ? "font-semibold text-up" : "font-semibold text-down"}>{o.side === "BUY" ? "Buy" : "Sell"}</span>{" "}
                     <span className="font-semibold text-ink">{o.symbol}</span>
                     <div className="text-xs text-muted">{o.account} · {PRODUCT_LABELS[o.productType] ?? o.productType}{o.createdByName ? ` · by ${o.createdByName}` : ""}</div>
                   </td>
@@ -217,6 +298,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
             </tbody>
           </table>
         </div>
+        </>
       )}
     </div>
   );

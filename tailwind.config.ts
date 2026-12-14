@@ -1,15 +1,24 @@
 import type { Config } from "tailwindcss";
 
+/** Theme colours come from CSS variables so light and dark share one class set. */
+const v = (name: string) => `rgb(var(--fw-${name}) / <alpha-value>)`;
+
 const config: Config = {
+  darkMode: "class",
   content: ["./src/**/*.{ts,tsx}"],
   theme: {
     extend: {
       colors: {
         // Enterprise Blue Green — Family Wealth OS approved theme
-        surface: "#f5f7fb",
-        ink: "#111827",
-        muted: "#667085",
-        line: "#e5e7eb",
+        // Light values: surface #f5f7fb, ink #111827, muted #667085, line #e5e7eb.
+        surface: v("surface"),
+        card: v("card"),
+        raised: v("raised"),
+        ink: v("ink"),
+        muted: v("muted"),
+        line: v("line"),
+        up: v("up"),
+        down: v("down"),
         brand: {
           navy: "#13284c",
           royal: "#1e40af",
@@ -41,8 +50,8 @@ const config: Config = {
       },
       boxShadow: {
         // Layered, low-contrast depth: a hairline plus a wide, faint ambient shadow.
-        card: "0 0 0 1px rgba(17, 24, 39, 0.04), 0 1px 2px rgba(17, 24, 39, 0.04), 0 6px 20px -6px rgba(17, 24, 39, 0.06)",
-        soft: "0 0 0 1px rgba(17, 24, 39, 0.05), 0 2px 4px rgba(17, 24, 39, 0.04), 0 16px 40px -12px rgba(17, 24, 39, 0.14)",
+        card: "var(--fw-shadow-card)",
+        soft: "var(--fw-shadow-soft)",
         float: "0 0 0 1px rgba(17, 24, 39, 0.05), 0 24px 64px -16px rgba(19, 40, 76, 0.22)",
         button: "0 1px 2px rgba(17, 24, 39, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.14)",
         sidebar: "0 0 40px rgba(3, 8, 20, 0.45)",

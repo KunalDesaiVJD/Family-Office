@@ -5,6 +5,6 @@ export const signed = (v: number) => `${v > 0 ? "+" : ""}${price(v)}`;
 
 export const pct = (v: number) => `${v > 0 ? "+" : ""}${v.toFixed(2)}%`;
 
-export const tone = (v: number) => (v > 0 ? "text-emerald-600" : v < 0 ? "text-red-500" : "text-muted");
+export const tone = (v: number) => (v > 0 ? "text-up" : v < 0 ? "text-down" : "text-muted");
 
 export const rupees = (v: number) => `₹${v.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;

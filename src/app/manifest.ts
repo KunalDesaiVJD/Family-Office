@@ -11,8 +11,8 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     orientation: "portrait",
-    background_color: "#f5f7fb",
-    theme_color: "#f5f7fb",
+    background_color: "#080d18",
+    theme_color: "#080d18",
     categories: ["finance", "business"],
     shortcuts: [
       { name: "Broker Hub", url: "/broker-hub" },

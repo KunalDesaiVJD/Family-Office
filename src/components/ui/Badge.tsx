@@ -17,12 +17,12 @@ export interface BadgeProps {
 }
 
 const toneStyles: Record<BadgeTone, string> = {
-  neutral: "bg-slate-500/[0.08] text-slate-600",
-  info: "bg-brand-blue/[0.08] text-brand-royal",
+  neutral: "bg-slate-500/[0.08] text-muted",
+  info: "bg-brand-blue/[0.08] text-brand-royal dark:bg-brand-blue/20 dark:text-blue-300",
   success: "bg-emerald-500/10 text-emerald-700",
   warning: "bg-amber-500/[0.12] text-amber-700",
   danger: "bg-red-500/10 text-red-600",
-  brand: "bg-brand-navy/[0.06] text-brand-navy",
+  brand: "bg-brand-navy/[0.06] text-brand-navy dark:bg-white/[0.08] dark:text-blue-100",
 };
 
 const dotStyles: Record<BadgeTone, string> = {
@@ -31,7 +31,7 @@ const dotStyles: Record<BadgeTone, string> = {
   success: "bg-emerald-500",
   warning: "bg-amber-500",
   danger: "bg-red-500",
-  brand: "bg-brand-navy",
+  brand: "bg-brand-navy dark:bg-blue-300",
 };
 
 export function Badge({
