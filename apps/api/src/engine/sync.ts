@@ -6,6 +6,7 @@ import { mapAngelStatus, rejectionReasonFor, type DbOrderStatus } from "../../..
 import { type AccountSessions, istMidnight, type LinkedAccount } from "./accounts";
 import { log } from "./config";
 import { recordStatusChange } from "../../../../src/lib/trading/orderLog";
+import { notifyLive } from "../live/notify";
 
 type Row = Record<string, unknown>;
 const num = (v: unknown): number => {
@@ -87,6 +88,9 @@ export async function syncAccount(db: PrismaClient, sessions: AccountSessions, a
       }),
     ]);
 
+    for (const topic of ["funds", "holdings", "positions"] as const) {
+      await notifyLive(db, account.tenantId, topic, [account.id]);
+    }
     await syncOrderBook(db, sessions, account);
     log(`Synced ${account.clientCode}: ${holdings.length} holdings, ${positions.length} positions`);
   } catch (error) {
@@ -134,6 +138,7 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
   const ourIds = new Map(ours.filter((o) => o.brokerOrderId).map((o) => [o.brokerOrderId!, o]));
   if (ourIds.size === 0) return;
   const trades = await sessions.withClient(account, (c) => c.getTradeBook());
+  let newTrades = 0;
   for (const t of trades) {
     const order = ourIds.get(str(t.orderid));
     const fillId = str(t.fillid);
@@ -142,6 +147,7 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
     if (exists) continue;
     const qty = num(t.fillsize);
     const price = num(t.fillprice);
+    newTrades++;
     await db.trade.create({
       data: {
         tenantId: order.tenantId,
@@ -159,6 +165,7 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
       },
     });
   }
+  if (newTrades > 0) await notifyLive(db, account.tenantId, "trades", [account.id]);
 }
 
 /** Angel's trade book gives only "HH:MM:SS" (today, India time). */
@@ -193,5 +200,6 @@ export async function applyBrokerRow(db: PrismaClient, order: OrderRow, row: Row
     });
   } else if (Number(order.filledQuantity) !== filled || order.brokerStatusText !== changes.brokerStatusText) {
     await db.order.update({ where: { id: order.id }, data: changes });
+    await notifyLive(db, order.tenantId, "orders", [order.id]);
   }
 }
