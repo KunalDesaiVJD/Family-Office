@@ -133,27 +133,41 @@ function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 function Get-PwshPath {
     $machine = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
     if (Test-Path $machine) { return $machine }
-    Write-Warn2 'Installing PowerShell 7 for all users (MSI from GitHub; the background tasks need it).'
-    # winget may pick the Store (MSIX) package, which SYSTEM cannot run, so use the MSI.
+    Write-Warn2 'Installing PowerShell 7 for all users (from GitHub; the background tasks need it).'
+    # winget may pick the Store (MSIX) package, which SYSTEM cannot run, and recent
+    # releases ship no MSI, so install the signed x64 zip into Program Files.
     $rel   = Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest' -Headers @{ 'User-Agent' = 'fwos-install' }
-    $asset = $rel.assets | Where-Object { $_.name -match '^PowerShell-[\d.]+-win-x64\.msi$' } | Select-Object -First 1
-    if (-not $asset) { throw 'Could not find the PowerShell 7 MSI in the latest GitHub release.' }
+    $zip   = $rel.assets | Where-Object { $_.name -match '^PowerShell-[\d.]+-win-x64\.zip$' } | Select-Object -First 1
+    $sums  = $rel.assets | Where-Object { $_.name -eq 'hashes.sha256' } | Select-Object -First 1
+    if (-not $zip -or -not $sums) { throw 'Could not find the PowerShell 7 x64 zip and its hashes in the latest GitHub release.' }
     New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
-    $msi = Join-Path $TempDir 'fwos-powershell-x64.msi'
+    $zipFile = Join-Path $TempDir 'fwos-powershell-x64.zip'
+    $unpack  = Join-Path $TempDir 'fwos-powershell-x64'
     try {
-        Invoke-WebRequest -Uri $asset.browser_download_url -OutFile $msi
-        if ($asset.PSObject.Properties['digest'] -and $asset.digest -match '^sha256:(.+)$') {
-            if ((Get-FileHash $msi -Algorithm SHA256).Hash -ne $Matches[1].ToUpper()) { throw 'PowerShell MSI checksum does not match. Not installing.' }
+        Invoke-WebRequest -Uri $zip.browser_download_url -OutFile $zipFile
+        $hashes = (Invoke-WebRequest -Uri $sums.browser_download_url).Content
+        $line = ($hashes -split "`n") | Where-Object { $_ -match [regex]::Escape($zip.name) } | Select-Object -First 1
+        if (-not $line -or ($line -split '\s+')[0].ToUpper() -ne (Get-FileHash $zipFile -Algorithm SHA256).Hash) {
+            throw 'PowerShell zip checksum does not match the release hashes. Not installing.'
         }
-        $sig = Get-AuthenticodeSignature $msi
-        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'PowerShell MSI is not signed by Microsoft. Not installing.' }
-        $p = Start-Process msiexec.exe -ArgumentList @('/i', "`"$msi`"", '/qn', '/norestart', 'ADD_PATH=1') -Wait -PassThru
-        if ($p.ExitCode -notin 0, 3010) { throw "PowerShell MSI install failed (exit code $($p.ExitCode))." }
-    } finally { Remove-Item $msi -Force -ErrorAction SilentlyContinue }
-    if (-not (Test-Path $machine)) {
-        throw "PowerShell 7 is still not at $machine. Install the MSI from https://aka.ms/powershell-release?tag=stable and re-run."
+        Expand-Archive -Path $zipFile -DestinationPath $unpack -Force
+        $sig = Get-AuthenticodeSignature (Join-Path $unpack 'pwsh.exe')
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'pwsh.exe is not signed by Microsoft. Not installing.' }
+        $target = Split-Path $machine
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item (Join-Path $unpack '*') $target -Recurse -Force
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        if (($machinePath -split ';') -notcontains $target) {
+            [Environment]::SetEnvironmentVariable('Path', "$machinePath;$target", 'Machine')
+        }
+    } finally {
+        Remove-Item $zipFile -Force -ErrorAction SilentlyContinue
+        Remove-Item $unpack -Recurse -Force -ErrorAction SilentlyContinue
     }
-    Write-Ok "Installed $($asset.name)."
+    if (-not (Test-Path $machine)) {
+        throw "PowerShell 7 is still not at $machine. Install it from https://aka.ms/powershell-release?tag=stable and re-run."
+    }
+    Write-Ok "Installed $($zip.name) to $target."
     return $machine
 }
 
