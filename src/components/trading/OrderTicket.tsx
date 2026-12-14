@@ -8,18 +8,36 @@ import { formatINR } from "@/lib/format";
 import { findInstruments, submitOrder, type TicketState } from "@/app/(app)/broker-hub/trade/actions";
 import type { InstrumentOption, TradeAccount } from "@/server/data/trading";
 
-const field = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue focus:outline-none";
-const labelCls = "mb-1 block text-xs font-medium text-muted";
+import { fieldClass as field, labelClass as labelCls } from "@/components/ui/form";
 
-export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
+export interface TicketPreset {
+  instrument: InstrumentOption;
+  side: "BUY" | "SELL";
+  price?: number;
+  quantity?: number;
+}
+
+/** Round a price to the instrument's tick size, for prefilling the limit price. */
+function toTick(price: number, tick: number): string {
+  if (!(price > 0)) return "";
+  const t = tick > 0 ? tick : 0.05;
+  return (Math.round(price / t) * t).toFixed(2);
+}
+
+/**
+ * Limit order ticket. With a preset (from the Trade screen's Buy / Sell
+ * buttons) the symbol, side and price start filled in; remount it with a new
+ * key to load another preset.
+ */
+export function OrderTicket({ accounts, preset, compact = false }: { accounts: TradeAccount[]; preset?: TicketPreset; compact?: boolean }) {
   const [state, action, pending] = useActionState<TicketState, FormData>(submitOrder, {});
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(preset?.instrument.symbol ?? "");
   const [options, setOptions] = useState<InstrumentOption[]>([]);
-  const [instrument, setInstrument] = useState<InstrumentOption | null>(null);
-  const [side, setSide] = useState<"BUY" | "SELL">("BUY");
+  const [instrument, setInstrument] = useState<InstrumentOption | null>(preset?.instrument ?? null);
+  const [side, setSide] = useState<"BUY" | "SELL">(preset?.side ?? "BUY");
   const [productType, setProductType] = useState("DELIVERY");
-  const [quantity, setQuantity] = useState("");
-  const [price, setPrice] = useState("");
+  const [quantity, setQuantity] = useState(preset?.quantity ? String(preset.quantity) : "");
+  const [price, setPrice] = useState(preset?.price ? toTick(preset.price, preset.instrument.tickSize) : "");
   const [accountId, setAccountId] = useState(accounts[0]?.id ?? "");
   const searchSeq = useRef(0);
 
@@ -64,7 +82,7 @@ export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
 
   return (
     <form action={action} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={compact ? "grid gap-3" : "grid gap-4 sm:grid-cols-2"}>
         <div>
           <label className={labelCls} htmlFor="account">Account</label>
           <select id="account" name="account" className={field} value={accountId} onChange={(e) => setAccountId(e.target.value)}>
@@ -87,7 +105,7 @@ export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
                 key={s}
                 type="button"
                 onClick={() => setSide(s)}
-                className={`h-10 rounded-lg border text-sm font-semibold ${
+                className={`h-10 rounded-xl border text-sm font-semibold ${
                   side === s
                     ? s === "BUY"
                       ? "border-emerald-500 bg-emerald-50 text-emerald-700"
@@ -117,7 +135,7 @@ export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
           }}
         />
         {!instrument && options.length > 0 && (
-          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-lg border border-line bg-white shadow-card">
+          <ul className="absolute z-10 mt-1 max-h-72 w-full overflow-auto rounded-xl border border-line bg-white shadow-card">
             {options.map((o) => (
               <li key={`${o.exchange}-${o.token}`}>
                 <button
@@ -149,7 +167,7 @@ export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
         <input type="hidden" name="token" value={instrument?.token ?? ""} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className={compact ? "grid grid-cols-2 gap-3" : "grid gap-4 sm:grid-cols-3"}>
         <div>
           <label className={labelCls} htmlFor="productType">Product</label>
           <select id="productType" name="productType" className={field} value={productType} onChange={(e) => setProductType(e.target.value)}>
@@ -168,7 +186,7 @@ export function OrderTicket({ accounts }: { accounts: TradeAccount[] }) {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 px-4 py-3 text-sm">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-slate-50 px-4 py-3 text-sm">
         <span className="text-muted">
           Limit order, valid for the day.{" "}
           {value > 0 && <span className="font-semibold text-ink">Order value {formatINR(value)}</span>}

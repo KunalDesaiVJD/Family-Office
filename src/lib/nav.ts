@@ -77,3 +77,13 @@ export const mobileTabs: NavItem[] = [
   { label: "Funds", href: ROUTES.fundsRegister, icon: "cash" },
   { label: "Approvals", href: ROUTES.workflowCentre, icon: "workflow" },
 ];
+
+/** Title of the screen at `pathname`: the nav item with the longest matching path. */
+export function screenTitle(pathname: string): string {
+  let best: NavItem | undefined;
+  for (const item of navSections.flatMap((s) => s.items)) {
+    const match = pathname === item.href || pathname.startsWith(`${item.href}/`);
+    if (match && (!best || item.href.length > best.href.length)) best = item;
+  }
+  return best?.label ?? "Family Wealth OS";
+}

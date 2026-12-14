@@ -43,9 +43,9 @@ function SectionHeading({
   description?: string;
 }) {
   return (
-    <div className="mb-4">
-      <h2 className="text-lg font-semibold text-ink">{title}</h2>
-      {description && <p className="text-sm text-muted">{description}</p>}
+    <div className="mb-5">
+      <h2 className="text-[22px] font-semibold leading-7 tracking-[-0.02em] text-ink">{title}</h2>
+      {description && <p className="mt-1 text-sm text-muted">{description}</p>}
     </div>
   );
 }
@@ -79,7 +79,7 @@ export default async function DashboardPage() {
   )[0];
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-12">
       <PageHeader
         eyebrow="V J Desai Family · Command Centre"
         title="Consolidated Dashboard"
@@ -103,15 +103,15 @@ export default async function DashboardPage() {
         <Card className="xl:col-span-2">
           <div className="flex flex-col gap-6 sm:flex-row sm:items-start sm:justify-between">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted">
+              <p className="text-[12px] font-medium text-muted">
                 Consolidated Net Worth
               </p>
-              <p className="mt-2 text-4xl font-semibold tracking-tight text-ink">
+              <p className="mt-3 text-display font-semibold tabular-nums text-ink sm:text-display-lg">
                 {formatCompactINR(m.consolidatedNetWorth)}
               </p>
               <p className="mt-3 text-sm text-muted">Listed equity plus broker cash across {d.brokerAccounts.length} broker accounts.</p>
             </div>
-            <div className="rounded-lg bg-slate-50 px-4 py-3 text-right">
+            <div className="rounded-2xl bg-slate-900/[0.035] px-5 py-4 sm:text-right">
               <p className="text-xs text-muted">Full amount</p>
               <p className="mt-1 text-sm font-medium text-ink tabular-nums">
                 {formatINR(m.consolidatedNetWorth)}
@@ -132,7 +132,7 @@ export default async function DashboardPage() {
           title="Financial Position"
           description="Consolidated across all members, entities and connected accounts."
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
           <MetricCard
             emphasis
             href="/broker-hub"
@@ -176,7 +176,7 @@ export default async function DashboardPage() {
           title="Investment Ledger"
           description="Computed live from the internal FIFO engine over stored trades."
         />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-6">
           <MetricCard
             href={ROUTES.taxCentre}
             label="Listed Equity (Ledger)"
@@ -231,7 +231,7 @@ export default async function DashboardPage() {
           title="Operations & Alerts"
           description="Items awaiting review or action across the platform."
         />
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
           <MetricCard
             label="Operational Exceptions"
             value={String(m.openExceptions)}

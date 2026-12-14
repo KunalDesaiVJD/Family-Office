@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
+import { ServiceWorkerRegister } from "@/components/pwa/ServiceWorkerRegister";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -21,13 +22,14 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "Wealth OS",
-    statusBarStyle: "black-translucent",
+    // Dark status-bar text over the light app header.
+    statusBarStyle: "default",
   },
   formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#08162d",
+  themeColor: "#f5f7fb",
   width: "device-width",
   initialScale: 1,
   // Draw under the notch / home indicator; layout pads with safe-area insets.
@@ -39,7 +41,10 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en" className={inter.variable}>
-      <body className="font-sans text-ink antialiased">{children}</body>
+      <body className="font-sans text-ink antialiased">
+        {children}
+        <ServiceWorkerRegister />
+      </body>
     </html>
   );
 }

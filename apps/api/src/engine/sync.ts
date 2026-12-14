@@ -6,6 +6,8 @@ import { mapAngelStatus, rejectionReasonFor, type DbOrderStatus } from "../../..
 import { type AccountSessions, istMidnight, type LinkedAccount } from "./accounts";
 import { log } from "./config";
 import { recordStatusChange } from "../../../../src/lib/trading/orderLog";
+import { fillKey } from "../importers/store";
+import { notifyLive } from "../live/notify";
 
 type Row = Record<string, unknown>;
 const num = (v: unknown): number => {
@@ -87,7 +89,11 @@ export async function syncAccount(db: PrismaClient, sessions: AccountSessions, a
       }),
     ]);
 
+    for (const topic of ["funds", "holdings", "positions"] as const) {
+      await notifyLive(db, account.tenantId, topic, [account.id]);
+    }
     await syncOrderBook(db, sessions, account);
+    await syncTradeBook(db, sessions, account);
     log(`Synced ${account.clientCode}: ${holdings.length} holdings, ${positions.length} positions`);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -134,6 +140,7 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
   const ourIds = new Map(ours.filter((o) => o.brokerOrderId).map((o) => [o.brokerOrderId!, o]));
   if (ourIds.size === 0) return;
   const trades = await sessions.withClient(account, (c) => c.getTradeBook());
+  let newTrades = 0;
   for (const t of trades) {
     const order = ourIds.get(str(t.orderid));
     const fillId = str(t.fillid);
@@ -142,6 +149,7 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
     if (exists) continue;
     const qty = num(t.fillsize);
     const price = num(t.fillprice);
+    newTrades++;
     await db.trade.create({
       data: {
         tenantId: order.tenantId,
@@ -156,6 +164,57 @@ export async function syncOrderBook(db: PrismaClient, sessions: AccountSessions,
         tradedAt: fillTime(str(t.filltime)),
         externalSource: "angelone",
         externalId: fillId,
+      },
+    });
+  }
+  if (newTrades > 0) await notifyLive(db, account.tenantId, "trades", [account.id]);
+}
+
+/**
+ * Every fill of the day from Angel's trade book, whoever placed the order
+ * (portal, Angel's app or a dealer), stored as broker trades. The evening
+ * contract note later adds its charges and ISIN to the same rows.
+ */
+export async function syncTradeBook(db: PrismaClient, sessions: AccountSessions, account: LinkedAccount): Promise<void> {
+  const fills = await sessions.withClient(account, (c) => c.getTradeBook());
+  if (fills.length === 0) return;
+  const today = new Date(istMidnight() + 330 * 60_000).toISOString().slice(0, 10);
+  const symbols = [...new Set(fills.map((t) => str(t.tradingsymbol)))];
+  const isins = new Map(
+    (await db.instrument.findMany({ where: { symbol: { in: symbols } }, select: { symbol: true, isin: true } })).map((i) => [i.symbol, i.isin]),
+  );
+  for (const t of fills) {
+    const fillId = str(t.fillid);
+    const exchange = str(t.exchange).toUpperCase();
+    if (!fillId) continue;
+    const qty = num(t.fillsize);
+    const price = num(t.fillprice);
+    const fo = /NFO|BFO|MCX|CDS|NCDEX/.test(exchange);
+    const product = str(t.producttype).toUpperCase();
+    const symbol = str(t.tradingsymbol);
+    const key = fillKey(exchange, fo ? "FO" : "CAPITAL", fillId, str(t.orderid));
+    const exists = await db.brokerTrade.findUnique({ where: { brokerAccountId_dedupeKey: { brokerAccountId: account.id, dedupeKey: key } }, select: { id: true } });
+    if (exists) continue;
+    await db.brokerTrade.create({
+      data: {
+        tenantId: account.tenantId,
+        brokerAccountId: account.id,
+        source: "SMARTAPI",
+        dedupeKey: key,
+        tradeDate: new Date(`${today}T00:00:00.000Z`),
+        tradeTime: str(t.filltime) || null,
+        exchange: exchange.replace(/^NFO$/, "NSE").replace(/^BFO$/, "BSE"),
+        segment: fo ? "FUTURES" : "CAPITAL",
+        product: fo ? "FNO" : product === "INTRADAY" ? "INTRADAY" : "DELIVERY",
+        symbol: symbol.replace(/-EQ$|-BE$/, ""),
+        scripName: symbol,
+        isin: isins.get(symbol) ?? null,
+        side: /^S/i.test(str(t.transactiontype)) ? "SELL" : "BUY",
+        quantity: new Prisma.Decimal(qty),
+        price: new Prisma.Decimal(price),
+        value: new Prisma.Decimal((qty * price).toFixed(2)),
+        orderNo: str(t.orderid) || null,
+        tradeNo: fillId,
       },
     });
   }
@@ -193,5 +252,6 @@ export async function applyBrokerRow(db: PrismaClient, order: OrderRow, row: Row
     });
   } else if (Number(order.filledQuantity) !== filled || order.brokerStatusText !== changes.brokerStatusText) {
     await db.order.update({ where: { id: order.id }, data: changes });
+    await notifyLive(db, order.tenantId, "orders", [order.id]);
   }
 }

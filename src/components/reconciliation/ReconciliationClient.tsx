@@ -87,7 +87,7 @@ function Select({ label, value, onChange, options, render }: { label: string; va
       <select
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
+        className="h-9 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
       >
         <option value={ALL}>All</option>
         {options.map((o) => (
@@ -163,7 +163,7 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
   return (
     <div className="space-y-8">
       {/* Summary cards */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="Total Exceptions" value={formatNumber(summary.total)} icon={<Icon name="alert" size={18} />} />
         <MetricCard label="Critical" value={formatNumber(summary.critical)} tone={summary.critical > 0 ? "negative" : "default"} icon={<Icon name="alert" size={18} />} />
         <MetricCard label="High Priority" value={formatNumber(summary.high)} tone={summary.high > 0 ? "warning" : "default"} icon={<Icon name="shield" size={18} />} />
@@ -235,7 +235,7 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
                 <h3 className="mt-2 text-base font-semibold text-ink">{typeLabel[selected.exceptionType]}</h3>
                 <p className="text-xs text-muted">{selected.id}</p>
               </div>
-              <button onClick={() => setSelected(null)} className="rounded-lg p-1 text-muted hover:bg-slate-100 hover:text-ink" aria-label="Close">
+              <button onClick={() => setSelected(null)} className="rounded-xl p-1 text-muted hover:bg-slate-100 hover:text-ink" aria-label="Close">
                 <Icon name="plus" size={18} className="rotate-45" />
               </button>
             </header>
@@ -267,17 +267,17 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
 
               {selected.resolutionNote && (
                 <div className="rounded-xl2 border border-emerald-200 bg-emerald-50/60 px-4 py-3">
-                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-700">Resolution note</p>
+                  <p className="text-[12px] font-medium text-emerald-700">Resolution note</p>
                   <p className="mt-1 text-ink">{selected.resolutionNote}</p>
                 </div>
               )}
 
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Comment</p>
+                <p className="text-[12px] font-medium text-muted">Comment</p>
                 <textarea
                   disabled
                   placeholder="Commenting arrives with the workflow service."
-                  className="mt-1 h-20 w-full resize-none rounded-lg border border-line bg-slate-50/50 px-3 py-2 text-sm text-muted"
+                  className="mt-1 h-20 w-full resize-none rounded-xl border border-line bg-slate-50/50 px-3 py-2 text-sm text-muted"
                 />
               </div>
 

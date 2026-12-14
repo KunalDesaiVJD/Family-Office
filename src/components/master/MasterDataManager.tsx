@@ -224,7 +224,7 @@ export function MasterDataManager({
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={searchPlaceholder ?? `Search ${entityLabel}s…`}
-              className="h-9 w-full rounded-lg border border-line bg-slate-50 pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:border-brand-blue/40 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
+              className="h-10 w-full rounded-full border-0 bg-slate-900/[0.045] pl-9 pr-4 text-base text-ink placeholder:text-slate-400 sm:text-sm focus:border-brand-blue/40 focus:bg-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
             />
           </div>
 
@@ -236,7 +236,7 @@ export function MasterDataManager({
                 onChange={(e) =>
                   setFilterValues((prev) => ({ ...prev, [f.key]: e.target.value }))
                 }
-                className="h-9 rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
+                className="h-9 rounded-xl border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/20"
                 aria-label={`Filter by ${f.label}`}
               >
                 <option value="">All {f.label}</option>
@@ -276,14 +276,47 @@ export function MasterDataManager({
             />
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <>
+          {/* Phones: tappable list cells that open the detail sheet. */}
+          <ul className="divide-y divide-slate-100 md:hidden">
+            {filtered.map((row, i) => {
+              const [lead, ...rest] = columns;
+              return (
+                <li key={String(row[idKey] ?? i)}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCreating(false);
+                      setSelected(row);
+                    }}
+                    className="flex w-full items-center gap-3 px-5 py-4 text-left active:bg-slate-50"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[15px]">
+                        {lead && renderValue(row[lead.key], lead.type, lead.badgeMap)}
+                      </div>
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+                        {rest.slice(0, 3).map((col) => (
+                          <span key={col.key} className="min-w-0 truncate">
+                            {renderValue(row[col.key], col.type, col.badgeMap)}
+                          </span>
+                        ))}
+                      </div>
+                    </div>
+                    <Icon name="chevronRight" size={16} className="shrink-0 text-slate-300" />
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden overflow-x-auto md:block">
             <table className="w-full border-collapse text-sm">
               <thead>
                 <tr className="border-b border-line">
                   {columns.map((col) => (
                     <th
                       key={col.key}
-                      className={`px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted ${
+                      className={`px-4 py-3 text-[12px] font-medium text-muted ${
                         alignClass[col.align ?? "left"]
                       }`}
                     >
@@ -319,21 +352,23 @@ export function MasterDataManager({
               </tbody>
             </table>
           </div>
+          </>
         )}
       </Card>
 
       {/* Detail drawer */}
       {drawerOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end">
+        <div className="fixed inset-0 z-50 flex items-end justify-end md:items-stretch">
           <div
-            className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm"
+            className="absolute inset-0 animate-fade-in bg-slate-950/30 backdrop-blur-sm"
             onClick={closeDrawer}
             aria-hidden="true"
           />
-          <aside className="relative flex h-full w-full max-w-md flex-col bg-white shadow-soft">
+          <aside className="relative flex max-h-[92dvh] w-full animate-sheet-up flex-col rounded-t-[28px] bg-white pb-[env(safe-area-inset-bottom)] shadow-float md:h-full md:max-h-none md:max-w-md md:animate-fade-in md:rounded-none md:pb-0">
+            <span className="mx-auto mt-2.5 h-1 w-10 shrink-0 rounded-full bg-slate-300 md:hidden" aria-hidden="true" />
             <header className="flex items-start justify-between gap-4 border-b border-line px-6 py-4">
               <div className="min-w-0">
-                <p className="text-xs font-medium uppercase tracking-wide text-brand-blue">
+                <p className="text-[12px] font-medium text-brand-blue">
                   {creating ? `New ${entityLabel}` : entityLabel}
                 </p>
                 <h2 className="mt-1 truncate text-lg font-semibold text-ink">
@@ -349,7 +384,7 @@ export function MasterDataManager({
               </div>
               <button
                 onClick={closeDrawer}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-muted hover:bg-slate-100 hover:text-ink"
                 aria-label="Close"
               >
                 <Icon name="plus" size={18} className="rotate-45" />
@@ -388,7 +423,7 @@ export function MasterDataManager({
                       key={field.key}
                       className="grid grid-cols-3 gap-3 py-3 first:pt-0"
                     >
-                      <dt className="text-xs font-medium uppercase tracking-wide text-muted">
+                      <dt className="text-[12px] font-medium text-muted">
                         {field.label}
                       </dt>
                       <dd className="col-span-2 text-sm">

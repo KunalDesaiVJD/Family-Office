@@ -12,6 +12,7 @@ try {
     $env:DATABASE_URL     = Get-SecretFile 'database_url'
     $env:FWOS_STATIC_IP   = $cfg.FWOS_STATIC_IP
     $env:FWOS_SECRETS_DIR = $SecretsDir
+    $env:FWOS_ROOT        = $Root                          # Angel Reports and Contract Notes are watched here
     $env:NODE_ENV         = 'production'
     $env:FWOS_PWSH        = Join-Path $PSHOME 'pwsh.exe'   # used to open the vault key
     $tsx = Join-Path $AppDir 'node_modules\tsx\dist\cli.mjs'

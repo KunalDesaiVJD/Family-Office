@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { navSections } from "@/lib/nav";
 import { Icon } from "@/components/icons";
+import { signOut } from "@/app/login/actions";
 
 interface SidebarProps {
   mobileOpen: boolean;
@@ -26,32 +27,45 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
       {/* Mobile backdrop */}
       {mobileOpen && (
         <div
-          className="fixed inset-0 z-40 bg-slate-900/50 backdrop-blur-sm lg:hidden"
+          className="fixed inset-0 z-40 animate-fade-in bg-slate-950/40 backdrop-blur-sm lg:hidden"
           onClick={onClose}
           aria-hidden="true"
         />
       )}
 
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-72 max-w-[85vw] flex-col pb-[env(safe-area-inset-bottom)] pt-[env(safe-area-inset-top)] lg:w-64 bg-gradient-to-b from-sidebar-top via-sidebar-mid to-sidebar-bottom text-sidebar-text transition-transform duration-200 lg:translate-x-0 lg:shadow-sidebar ${
-          mobileOpen ? "translate-x-0 shadow-sidebar" : "-translate-x-full"
+        className={`fixed inset-x-0 bottom-0 z-50 flex h-[88dvh] flex-col rounded-t-[28px] bg-gradient-to-b from-sidebar-top via-sidebar-mid to-sidebar-bottom pb-[env(safe-area-inset-bottom)] text-sidebar-text transition-transform duration-[420ms] ease-smooth lg:inset-y-0 lg:left-0 lg:right-auto lg:h-auto lg:w-64 lg:translate-y-0 lg:rounded-none lg:shadow-sidebar ${
+          mobileOpen ? "translate-y-0 shadow-sidebar" : "translate-y-full"
         }`}
       >
+        {/* Sheet grabber and close (phones) */}
+        <div className="flex items-center justify-between px-4 pt-2.5 lg:hidden">
+          <span className="w-9" />
+          <span className="h-1 w-10 rounded-full bg-white/25" aria-hidden="true" />
+          <button
+            type="button"
+            onClick={onClose}
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-white/10 text-sidebar-text/80"
+            aria-label="Close menu"
+          >
+            <Icon name="plus" size={18} className="rotate-45" />
+          </button>
+        </div>
         {/* Brand */}
-        <div className="flex h-16 items-center gap-3 border-b border-white/10 px-5">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-blue to-brand-green text-white shadow-sm">
+        <div className="flex h-16 items-center gap-3 px-6 lg:h-[72px]">
+          <span className="flex h-9 w-9 items-center justify-center rounded-[11px] bg-gradient-to-br from-brand-blue to-brand-green text-white shadow-[0_4px_14px_-4px_rgba(37,99,235,0.6)] ring-1 ring-inset ring-white/20">
             <Icon name="shield" size={18} />
           </span>
           <div className="leading-tight">
-            <p className="text-sm font-semibold text-white">Family Wealth OS</p>
-            <p className="text-[11px] text-sidebar-text/50">
+            <p className="text-[15px] font-semibold tracking-[-0.01em] text-white">Family Wealth OS</p>
+            <p className="mt-0.5 text-[11px] text-sidebar-text/45">
               Wealth Command Centre
             </p>
           </div>
         </div>
 
         {/* Navigation */}
-        <nav className="flex-1 overflow-y-auto px-3 py-4">
+        <nav className="flex-1 overflow-y-auto px-3 pb-4 pt-2">
           {navSections.map((section) => {
             const hasActiveChild = section.items.some((i) => isActive(pathname, i.href));
             const expanded = section.collapsible
@@ -60,7 +74,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
             const sectionId = `nav-${section.title.replace(/\s+/g, "-").toLowerCase()}`;
 
             return (
-              <div key={section.title} className="mb-5">
+              <div key={section.title} className="mb-6">
                 {section.collapsible ? (
                   <button
                     type="button"
@@ -69,7 +83,7 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                     }
                     aria-expanded={expanded}
                     aria-controls={sectionId}
-                    className="flex w-full items-center justify-between rounded-lg px-3 pb-2 pt-1 text-[11px] font-semibold uppercase tracking-wider text-sidebar-text/40 transition-colors hover:text-sidebar-text/70"
+                    className="flex w-full items-center justify-between rounded-lg px-3 pb-2 pt-1 text-[12px] font-medium text-sidebar-text/40 transition-colors hover:text-sidebar-text/70"
                   >
                     <span className="flex items-center gap-2">
                       {section.title}
@@ -79,18 +93,18 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                         </span>
                       )}
                     </span>
-                    <span className={`transition-transform ${expanded ? "rotate-180" : ""}`}>
+                    <span className={`transition-transform duration-300 ease-smooth ${expanded ? "rotate-180" : ""}`}>
                       <Icon name="chevronDown" size={14} />
                     </span>
                   </button>
                 ) : (
-                  <p className="px-3 pb-2 text-[11px] font-semibold uppercase tracking-wider text-sidebar-text/40">
+                  <p className="px-3 pb-2 text-[12px] font-medium text-sidebar-text/40">
                     {section.title}
                   </p>
                 )}
 
                 {expanded && (
-                  <ul id={sectionId} className="space-y-0.5">
+                  <ul id={sectionId} className="animate-fade-in space-y-0.5">
                     {section.items.map((item) => {
                       const active = isActive(pathname, item.href);
                       return (
@@ -98,10 +112,10 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                           <Link
                             href={item.href}
                             onClick={onClose}
-                            className={`group flex min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-sm lg:min-h-0 transition-colors ${
+                            className={`group relative flex min-h-[44px] items-center gap-3 rounded-[10px] px-3 py-[7px] text-[14px] transition-colors duration-200 lg:min-h-0 ${
                               active
-                                ? "bg-white/10 font-medium text-white ring-1 ring-inset ring-white/10"
-                                : "text-sidebar-text/70 hover:bg-white/5 hover:text-white"
+                                ? "bg-white/[0.09] font-medium text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+                                : "text-sidebar-text/65 hover:bg-white/[0.05] hover:text-white"
                             }`}
                           >
                             <span
@@ -126,9 +140,9 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         </nav>
 
         {/* Tenant footer */}
-        <div className="border-t border-white/10 p-3">
-          <div className="flex items-center gap-3 rounded-lg bg-white/5 px-3 py-2.5">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-navy text-xs font-semibold text-white ring-1 ring-white/10">
+        <div className="p-3">
+          <div className="flex items-center gap-3 rounded-2xl bg-white/[0.05] px-3 py-3 ring-1 ring-inset ring-white/[0.06]">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-navy text-xs font-semibold text-white ring-1 ring-white/15">
               VJ
             </span>
             <div className="min-w-0 flex-1 leading-tight">
@@ -139,6 +153,14 @@ export function Sidebar({ mobileOpen, onClose }: SidebarProps) {
                 Family plan · 1 tenant
               </p>
             </div>
+            <form action={signOut} className="lg:hidden">
+              <button
+                type="submit"
+                className="h-9 rounded-full bg-white/10 px-3.5 text-[13px] font-medium text-white"
+              >
+                Sign out
+              </button>
+            </form>
           </div>
         </div>
       </aside>

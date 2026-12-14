@@ -144,7 +144,7 @@ export default async function WorkflowCentrePage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <MetricCard
           label="Pending Approvals"
           value={formatNumber(pendingApprovals)}

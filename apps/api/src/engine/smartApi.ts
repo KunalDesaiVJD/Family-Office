@@ -34,6 +34,8 @@ const RATE_PER_SECOND: Record<string, number> = {
   "/rest/secure/angelbroking/order/v1/details": 10,
   "/rest/secure/angelbroking/portfolio/v1/getAllHolding": 1,
   "/rest/secure/angelbroking/margin/v1/batch": 10,
+  "/rest/secure/angelbroking/market/v1/quote/": 10,
+  "/rest/secure/angelbroking/historical/v1/getCandleData": 3,
   orders: 9,
 };
 const ORDER_PATHS = new Set([
@@ -244,5 +246,28 @@ export class AngelClient {
 
   async cancelOrder(orderId: string): Promise<void> {
     await this.call("POST", "/rest/secure/angelbroking/order/v1/cancelOrder", { variety: "NORMAL", orderid: orderId });
+  }
+
+  // --- market data ---------------------------------------------------------
+
+  /** Live quotes (FULL mode) for up to 50 instruments, grouped by exchange. */
+  async marketQuote(exchangeTokens: Record<string, string[]>): Promise<Row[]> {
+    const data = await this.call<{ fetched?: Row[] } | null>("POST", "/rest/secure/angelbroking/market/v1/quote/", {
+      mode: "FULL",
+      exchangeTokens,
+    });
+    return data?.fetched ?? [];
+  }
+
+  /** Historical candles: [time, open, high, low, close, volume] rows. Dates are "yyyy-MM-dd HH:mm" in India time. */
+  async candles(o: { exchange: string; token: string; interval: string; from: string; to: string }): Promise<unknown[][]> {
+    const data = await this.call<unknown[][] | null>("POST", "/rest/secure/angelbroking/historical/v1/getCandleData", {
+      exchange: o.exchange,
+      symboltoken: o.token,
+      interval: o.interval,
+      fromdate: o.from,
+      todate: o.to,
+    });
+    return data ?? [];
   }
 }
