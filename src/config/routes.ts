@@ -9,6 +9,7 @@ export const ROUTES = {
   brokerHub: "/broker-hub",
   brokerTrade: "/broker-hub/trade",
   openingPositions: "/broker-hub/opening-positions",
+  angelApi: "/broker-hub/angel-api",
   fundsRegister: "/funds-register",
   mutualFunds: "/mutual-funds",
   insuranceVault: "/insurance-vault",

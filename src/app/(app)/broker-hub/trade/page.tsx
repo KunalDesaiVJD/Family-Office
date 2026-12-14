@@ -19,7 +19,12 @@ export default async function TradePage() {
         eyebrow="Broker Hub"
         title="Trade"
         description="Live prices, charts and market depth from Angel, refreshed every second by the office PC. Limit orders only; every order passes the Control Panel rules and leaves from the office's static IP."
-        actions={<Button variant="outline" href={ROUTES.brokerHub}>Back to Broker Hub</Button>}
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" href={ROUTES.angelApi}>Angel API details</Button>
+            <Button variant="outline" href={ROUTES.brokerHub}>Back to Broker Hub</Button>
+          </div>
+        }
       />
       {!trading.instrumentsLoaded ? (
         <EmptyState
