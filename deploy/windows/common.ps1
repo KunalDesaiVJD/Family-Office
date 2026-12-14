@@ -89,6 +89,8 @@ function Set-PortalEnv {
     $env:FWOS_PROXY_SECRET   = Get-SecretFile 'proxy_secret'
     $env:FWOS_TENANT_SLUG    = 'vj-desai-family'
     $env:FWOS_PUBLIC_HOSTS   = $cfg.FWOS_PUBLIC_HOSTS
+    # Shown on the Angel API details page (not a secret).
+    $env:FWOS_STATIC_IP      = $cfg.FWOS_STATIC_IP
 }
 
 # Run a command from the app folder and fail loudly on a non-zero exit.

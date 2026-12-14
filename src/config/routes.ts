@@ -15,6 +15,7 @@ export const ROUTES = {
   baskets: "/broker-hub/baskets",
   killSwitch: "/broker-hub/kill-switch",
   stockView: "/broker-hub/stock",
+  angelApi: "/broker-hub/angel-api",
   fundsRegister: "/funds-register",
   mutualFunds: "/mutual-funds",
   insuranceVault: "/insurance-vault",

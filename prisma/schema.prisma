@@ -436,6 +436,7 @@ model Tenant {
   brokerRealisedPnl        BrokerRealisedPnl[]
   brokerDividends          BrokerDividend[]
   watchlistItems           WatchlistItem[]
+  brokerApiProfiles        BrokerApiProfile[]
 
   @@index([slug])
 }
@@ -582,6 +583,7 @@ model BrokerAccount {
   openingPositions OpeningPosition[]
   fundTransfers    FundTransfer[]
   positions        PositionSnapshot[]
+  apiProfile       BrokerApiProfile?
   importFiles      BrokerImportFile[]
   brokerTrades     BrokerTrade[]
   contractNotes    ContractNote[]
@@ -636,6 +638,26 @@ model BrokerInstrument {
   @@unique([broker, exchange, token])
   @@index([symbol])
   @@index([name])
+}
+
+// What Angel needs to know about an account's SmartAPI app (app name,
+// redirect and postback URLs, backup static IP). Shown on the Angel API
+// details page so it can be copied to Angel. Never holds a key or secret.
+model BrokerApiProfile {
+  id              String        @id @default(cuid())
+  tenantId        String
+  tenant          Tenant        @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String        @unique
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  appName         String        @default("")
+  redirectUrl     String        @default("")
+  postbackUrl     String        @default("")
+  backupStaticIp  String        @default("")
+  notes           String        @default("")
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([tenantId])
 }
 
 // A user's market watch: the symbols they follow on the Trade screen.
