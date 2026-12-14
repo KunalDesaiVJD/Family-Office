@@ -1,0 +1,258 @@
+import "server-only";
+
+import type { BrokerInstrument, LiveQuote } from "@prisma/client";
+
+import { INDEX_INSTRUMENTS, intervalFor, normalizeDepth, quoteKey, type Candle, type MarketDepth } from "@/lib/market/marketData";
+import { segmentForExchange } from "@/lib/trading/angelRules";
+import { getDb } from "../db";
+import { num } from "./mappers";
+import type { InstrumentOption } from "./trading";
+
+export interface QuoteView {
+  key: string;
+  exchange: string;
+  token: string;
+  symbol: string;
+  name: string;
+  ltp: number | null;
+  change: number;
+  changePct: number;
+  open: number;
+  high: number;
+  low: number;
+  prevClose: number;
+  volume: number;
+  avgPrice: number;
+  lastQty: number;
+  totBuyQty: number;
+  totSellQty: number;
+  upperCircuit: number;
+  lowerCircuit: number;
+  week52High: number;
+  week52Low: number;
+  depth: MarketDepth;
+  feedTime: string | null;
+  updatedAt: string | null;
+}
+
+export interface WatchItemView extends QuoteView {
+  id: string;
+  instrument: InstrumentOption | null;
+}
+
+export interface HoldingView {
+  key: string;
+  account: string;
+  symbol: string;
+  exchange: string;
+  token: string;
+  quantity: number;
+  avgPrice: number;
+  ltp: number;
+  invested: number;
+  current: number;
+  pnl: number;
+  pnlPct: number;
+  dayPnl: number;
+  dayPct: number;
+  instrument: InstrumentOption | null;
+}
+
+export interface PositionView {
+  key: string;
+  account: string;
+  symbol: string;
+  exchange: string;
+  productType: string;
+  netQty: number;
+  avgPrice: number;
+  ltp: number;
+  pnl: number;
+  instrument: InstrumentOption | null;
+}
+
+export interface MarketData {
+  indices: QuoteView[];
+  watchlist: WatchItemView[];
+  holdings: HoldingView[];
+  positions: PositionView[];
+  quotesUpdatedAt: string | null;
+}
+
+const display = (symbol: string) => symbol.replace(/-(EQ|BE|BZ|SM|ST)$/, "");
+
+export function toInstrumentOption(r: BrokerInstrument): InstrumentOption | null {
+  const segment = segmentForExchange(r.exchange);
+  return segment
+    ? {
+        exchange: r.exchange,
+        token: r.token,
+        symbol: r.symbol,
+        name: r.name,
+        instrumentType: r.instrumentType,
+        expiry: r.expiry,
+        lotSize: r.lotSize,
+        tickSize: num(r.tickSize),
+        segment,
+      }
+    : null;
+}
+
+function quoteView(base: { exchange: string; token: string; symbol: string; name: string }, q: LiveQuote | undefined): QuoteView {
+  return {
+    key: quoteKey(base.exchange, base.token),
+    exchange: base.exchange,
+    token: base.token,
+    symbol: display(base.symbol),
+    name: base.name,
+    ltp: q ? num(q.ltp) : null,
+    change: q ? num(q.change) : 0,
+    changePct: q?.changePct ?? 0,
+    open: q ? num(q.open) : 0,
+    high: q ? num(q.high) : 0,
+    low: q ? num(q.low) : 0,
+    prevClose: q ? num(q.prevClose) : 0,
+    volume: q ? Number(q.volume) : 0,
+    avgPrice: q ? num(q.avgPrice) : 0,
+    lastQty: q?.lastQty ?? 0,
+    totBuyQty: q ? Number(q.totBuyQty) : 0,
+    totSellQty: q ? Number(q.totSellQty) : 0,
+    upperCircuit: q ? num(q.upperCircuit) : 0,
+    lowerCircuit: q ? num(q.lowerCircuit) : 0,
+    week52High: q ? num(q.week52High) : 0,
+    week52Low: q ? num(q.week52Low) : 0,
+    depth: normalizeDepth(q?.depth),
+    feedTime: q?.feedTime ? q.feedTime.toISOString() : null,
+    updatedAt: q ? q.updatedAt.toISOString() : null,
+  };
+}
+
+/** Everything the Trade screen shows live, for one user: indices, their watchlist, and the family's holdings and positions. */
+export async function getMarketData(tenantId: string, userId: string): Promise<MarketData> {
+  const db = getDb();
+  const [watch, accounts, positions] = await Promise.all([
+    db.watchlistItem.findMany({ where: { tenantId, userId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
+    db.brokerAccount.findMany({ where: { tenantId }, select: { id: true, clientCode: true, ownerName: true, member: { select: { name: true } } } }),
+    db.positionSnapshot.findMany({ where: { tenantId } }),
+  ]);
+  const label = new Map(accounts.map((a) => [a.id, `${a.member?.name ?? a.ownerName} · ${a.clientCode}`]));
+
+  // Latest holdings snapshot per account.
+  const latest = await db.holdingSnapshot.groupBy({ by: ["brokerAccountId"], where: { tenantId }, _max: { asOf: true } });
+  const holdings = latest.length
+    ? await db.holdingSnapshot.findMany({
+        where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf! })) },
+        include: { instrument: { select: { symbol: true, exchange: true } } },
+      })
+    : [];
+
+  const holdingKeys = holdings.filter((h) => h.externalId).map((h) => ({ exchange: h.instrument.exchange || "NSE", token: h.externalId! }));
+  const lookups = [
+    ...INDEX_INSTRUMENTS.map((i) => ({ exchange: i.exchange, token: i.token })),
+    ...watch.map((w) => ({ exchange: w.exchange, token: w.token })),
+    ...holdingKeys,
+  ];
+  const [quotes, instruments, positionInstruments] = await Promise.all([
+    lookups.length ? db.liveQuote.findMany({ where: { OR: lookups } }) : Promise.resolve([] as LiveQuote[]),
+    lookups.length ? db.brokerInstrument.findMany({ where: { OR: [...watch, ...holdingKeys].map((k) => ({ exchange: k.exchange, token: k.token })) } }) : Promise.resolve([] as BrokerInstrument[]),
+    positions.length ? db.brokerInstrument.findMany({ where: { OR: positions.map((p) => ({ exchange: p.exchange, symbol: p.symbol })) } }) : Promise.resolve([] as BrokerInstrument[]),
+  ]);
+  const positionQuotes = positionInstruments.length
+    ? await db.liveQuote.findMany({ where: { OR: positionInstruments.map((i) => ({ exchange: i.exchange, token: i.token })) } })
+    : [];
+  const quoteBy = new Map([...quotes, ...positionQuotes].map((q) => [quoteKey(q.exchange, q.token), q]));
+  const instBy = new Map([...instruments, ...positionInstruments].map((i) => [quoteKey(i.exchange, i.token), i]));
+  const instBySymbol = new Map(positionInstruments.map((i) => [`${i.exchange}:${i.symbol}`, i]));
+
+  const holdingViews: HoldingView[] = holdings.map((h) => {
+    const exchange = h.instrument.exchange || "NSE";
+    const token = h.externalId ?? "";
+    const q = token ? quoteBy.get(quoteKey(exchange, token)) : undefined;
+    const quantity = num(h.quantity);
+    const avgPrice = num(h.avgPrice);
+    const ltp = q && num(q.ltp) > 0 ? num(q.ltp) : num(h.ltp);
+    const invested = quantity * avgPrice;
+    const current = quantity * ltp;
+    const dayPct = q ? q.changePct : h.dayChangePct;
+    const dayPnl = q ? quantity * num(q.change) : current - current / (1 + dayPct / 100);
+    const inst = token ? instBy.get(quoteKey(exchange, token)) : undefined;
+    return {
+      key: `${h.brokerAccountId}:${h.instrumentId}`,
+      account: label.get(h.brokerAccountId) ?? "",
+      symbol: display(h.instrument.symbol),
+      exchange,
+      token,
+      quantity,
+      avgPrice,
+      ltp,
+      invested,
+      current,
+      pnl: current - invested,
+      pnlPct: invested ? ((current - invested) / invested) * 100 : 0,
+      dayPnl,
+      dayPct,
+      instrument: inst ? toInstrumentOption(inst) : null,
+    };
+  });
+
+  const positionViews: PositionView[] = positions.map((p) => {
+    const inst = instBySymbol.get(`${p.exchange}:${p.symbol}`);
+    const q = inst ? quoteBy.get(quoteKey(inst.exchange, inst.token)) : undefined;
+    const netQty = num(p.netQty);
+    const snapLtp = num(p.ltp);
+    const ltp = q && num(q.ltp) > 0 ? num(q.ltp) : snapLtp;
+    return {
+      key: p.id,
+      account: label.get(p.brokerAccountId) ?? "",
+      symbol: display(p.symbol),
+      exchange: p.exchange,
+      productType: p.productType,
+      netQty,
+      avgPrice: num(p.avgPrice),
+      ltp,
+      pnl: num(p.pnl) + (ltp - snapLtp) * netQty,
+      instrument: inst ? toInstrumentOption(inst) : null,
+    };
+  });
+
+  const newest = [...quoteBy.values()].reduce<Date | null>((m, q) => (!m || q.updatedAt > m ? q.updatedAt : m), null);
+  return {
+    indices: INDEX_INSTRUMENTS.map((i) => quoteView(i, quoteBy.get(quoteKey(i.exchange, i.token)))),
+    watchlist: watch.map((w) => {
+      const inst = instBy.get(quoteKey(w.exchange, w.token));
+      return { ...quoteView(w, quoteBy.get(quoteKey(w.exchange, w.token))), id: w.id, instrument: inst ? toInstrumentOption(inst) : null };
+    }),
+    holdings: holdingViews.sort((a, b) => b.current - a.current),
+    positions: positionViews,
+    quotesUpdatedAt: newest ? newest.toISOString() : null,
+  };
+}
+
+export interface ChartData {
+  candles: Candle[];
+  fetchedAt: string | null;
+  error: string | null;
+}
+
+/** Candles for a chart. Marks the series as being watched so the office PC keeps it fresh. */
+export async function getChart(exchange: string, token: string, interval: string): Promise<ChartData> {
+  if (!intervalFor(interval)) return { candles: [], fetchedAt: null, error: "Unknown interval." };
+  const db = getDb();
+  const now = new Date();
+  const series = await db.candleSeries.upsert({
+    where: { exchange_token_interval: { exchange, token, interval } },
+    update: { requestedAt: now },
+    create: { exchange, token, interval, requestedAt: now },
+  });
+  return {
+    candles: Array.isArray(series.candles) ? (series.candles as unknown as Candle[]) : [],
+    fetchedAt: series.fetchedAt ? series.fetchedAt.toISOString() : null,
+    error: series.error,
+  };
+}
+
+/** The latest quote for one instrument (any symbol the engine is quoting). */
+export async function getQuote(exchange: string, token: string, symbol: string, name: string): Promise<QuoteView> {
+  const q = await getDb().liveQuote.findUnique({ where: { exchange_token: { exchange, token } } });
+  return quoteView({ exchange, token, symbol, name }, q ?? undefined);
+}

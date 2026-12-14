@@ -431,6 +431,7 @@ model Tenant {
   brokerPnlStatements      BrokerPnlStatement[]
   brokerRealisedPnl        BrokerRealisedPnl[]
   brokerDividends          BrokerDividend[]
+  watchlistItems           WatchlistItem[]
 
   @@index([slug])
 }
@@ -458,6 +459,7 @@ model User {
   credential       UserCredential?
   sessions         UserSession[]
   permissionGrants PermissionGrant[]
+  watchlistItems   WatchlistItem[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -627,6 +629,77 @@ model BrokerInstrument {
   @@unique([broker, exchange, token])
   @@index([symbol])
   @@index([name])
+}
+
+// A user's market watch: the symbols they follow on the Trade screen.
+model WatchlistItem {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exchange  String
+  token     String
+  symbol    String
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, exchange, token])
+  @@index([tenantId])
+}
+
+// Latest market quote per instrument, written by the office PC's Angel engine
+// (market quote API) every couple of seconds for watched, held and open
+// symbols. Platform reference data, so no tenantId.
+model LiveQuote {
+  id           String    @id @default(cuid())
+  exchange     String
+  token        String
+  symbol       String
+  ltp          Decimal   @default(0) @db.Decimal(18, 4)
+  open         Decimal   @default(0) @db.Decimal(18, 4)
+  high         Decimal   @default(0) @db.Decimal(18, 4)
+  low          Decimal   @default(0) @db.Decimal(18, 4)
+  prevClose    Decimal   @default(0) @db.Decimal(18, 4)
+  change       Decimal   @default(0) @db.Decimal(18, 4)
+  changePct    Float     @default(0)
+  volume       BigInt    @default(0)
+  avgPrice     Decimal   @default(0) @db.Decimal(18, 4)
+  lastQty      Int       @default(0)
+  totBuyQty    BigInt    @default(0)
+  totSellQty   BigInt    @default(0)
+  upperCircuit Decimal   @default(0) @db.Decimal(18, 4)
+  lowerCircuit Decimal   @default(0) @db.Decimal(18, 4)
+  week52High   Decimal   @default(0) @db.Decimal(18, 4)
+  week52Low    Decimal   @default(0) @db.Decimal(18, 4)
+  openInterest BigInt    @default(0)
+  // Best 5 bids and offers: { buy: [{ price, quantity, orders }], sell: [...] }.
+  depth        Json?
+  feedTime     DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([exchange, token])
+}
+
+// Price candles for the Trade screen chart. The portal marks a series as
+// requested when someone opens a chart; the engine fetches it from Angel's
+// historical candle API and keeps it fresh while it is being viewed.
+model CandleSeries {
+  id          String    @id @default(cuid())
+  exchange    String
+  token       String
+  interval    String
+  candles     Json?
+  error       String?
+  requestedAt DateTime  @default(now())
+  fetchedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([exchange, token, interval])
 }
 
 model DematAccount {

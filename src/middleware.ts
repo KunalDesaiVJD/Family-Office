@@ -44,7 +44,9 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Every path, including sign-in and Next internals: on Vercel all of it is
-  // proxied, and on the PC all of it must carry the proxy secret.
-  matcher: ["/:path*"],
+  // Every path except the build's fixed JS and CSS files (/_next/static):
+  // on Vercel all of it is proxied and on the PC all of it must carry the
+  // proxy secret. The static files hold no data; Vercel serves its own copy
+  // and falls back to the PC (see next.config.mjs).
+  matcher: ["/((?!_next/static/).*)"],
 };

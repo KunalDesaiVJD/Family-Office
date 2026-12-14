@@ -50,11 +50,19 @@ export interface SessionContext {
   tenant: { id: string; name: string; slug: string };
 }
 
-/** The signed-in user (password and 2FA passed), or null. Cached per request. */
-export const getSession = cache(async (): Promise<SessionContext | null> => {
-  if (!isAuthConfigured()) return null;
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return null;
+// A verified session is remembered for a few seconds, so moving between
+// tabs does not re-run the three sign-in queries on every click. Sign-out
+// clears it at once; an admin revoking a session takes effect within this.
+const SESSION_MEMO_MS = 10_000;
+const SESSION_MEMO_MAX = 500;
+const sessionMemo = new Map<string, { ctx: SessionContext; until: number }>();
+
+/** Forget a remembered session (call on sign-out). */
+export function forgetSession(token: string): void {
+  sessionMemo.delete(token);
+}
+
+async function loadSession(token: string): Promise<SessionContext | null> {
   const user = await getAuthService().authenticate(token);
   if (!user) return null;
   const tenant = await getDb().tenant.findUnique({
@@ -62,6 +70,29 @@ export const getSession = cache(async (): Promise<SessionContext | null> => {
     select: { id: true, name: true, slug: true },
   });
   return tenant ? { user, tenant } : null;
+}
+
+/** The signed-in user (password and 2FA passed), or null. Cached per request. */
+export const getSession = cache(async (): Promise<SessionContext | null> => {
+  if (!isAuthConfigured()) return null;
+  const token = (await cookies()).get(SESSION_COOKIE)?.value;
+  if (!token) return null;
+
+  const now = Date.now();
+  const hit = sessionMemo.get(token);
+  if (hit && hit.until > now) return hit.ctx;
+
+  const ctx = await loadSession(token);
+  if (!ctx) {
+    sessionMemo.delete(token);
+    return null;
+  }
+  if (sessionMemo.size >= SESSION_MEMO_MAX) {
+    for (const [k, v] of sessionMemo) if (v.until <= now) sessionMemo.delete(k);
+    if (sessionMemo.size >= SESSION_MEMO_MAX) sessionMemo.clear();
+  }
+  sessionMemo.set(token, { ctx, until: now + SESSION_MEMO_MS });
+  return ctx;
 });
 
 /** Use in server components and actions that need a signed-in user. */

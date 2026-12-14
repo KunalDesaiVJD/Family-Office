@@ -6,6 +6,8 @@
 // Schedule (India time):
 //   every second   send approved orders, and cancellations
 //   every 3 sec    track open orders until executed, rejected or cancelled
+//   every second   live quotes and depth for watched, held and open symbols (every
+//                  minute outside market hours); chart candles on demand
 //   every 5 min    sync funds, holdings, positions and fills (08:45 to 23:45)
 //   hourly         the same sync outside those hours
 //   every 2 min    import new Angel statements dropped in the report folders
@@ -16,6 +18,7 @@ import { PrismaClient } from "@prisma/client";
 import { AccountSessions, istMinutes } from "./accounts";
 import { loadConfig, log } from "./config";
 import { instrumentsFresh, refreshInstruments } from "./instruments";
+import { MarketFeed } from "./market";
 import { OrderWorker } from "./orders";
 import { syncAccount } from "./sync";
 import { importDirs, ReportWatcher } from "../importers/watcher";
@@ -25,6 +28,7 @@ const config = loadConfig();
 const sessions = new AccountSessions(db, config);
 const worker = new OrderWorker(db, sessions, config);
 const reports = new ReportWatcher(db, importDirs());
+const market = new MarketFeed(db, sessions);
 
 /** Run a job on an interval, never overlapping itself. */
 function every(ms: number, name: string, job: () => Promise<void>): void {
@@ -42,6 +46,22 @@ function every(ms: number, name: string, job: () => Promise<void>): void {
   };
   void tick();
   setInterval(tick, ms);
+}
+
+/** For frequent jobs: log a repeating failure at most once a minute. */
+function quietly(name: string, job: () => Promise<void>): () => Promise<void> {
+  let last = { message: "", at: 0 };
+  return async () => {
+    try {
+      await job();
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (message !== last.message || Date.now() - last.at > 60_000) {
+        log(`${name} failed: ${message}`);
+        last = { message, at: Date.now() };
+      }
+    }
+  };
 }
 
 let lastSync = 0;
@@ -84,6 +104,8 @@ async function main(): Promise<void> {
     await worker.sendCancels();
   });
   every(3_000, "Order tracking", () => worker.trackOpen());
+  every(1_000, "Live quotes", quietly("Live quotes", () => market.refreshQuotes()));
+  every(1_000, "Charts", () => market.refreshCandles());
 }
 
 process.on("SIGINT", () => void sessions.logoutAll().finally(() => process.exit(0)));

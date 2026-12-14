@@ -12,7 +12,13 @@ export default function manifest(): MetadataRoute.Manifest {
     display: "standalone",
     orientation: "portrait",
     background_color: "#f5f7fb",
-    theme_color: "#08162d",
+    theme_color: "#f5f7fb",
+    categories: ["finance", "business"],
+    shortcuts: [
+      { name: "Broker Hub", url: "/broker-hub" },
+      { name: "Funds Register", url: "/funds-register" },
+      { name: "Workflow Centre", url: "/workflow-centre" },
+    ],
     icons: [
       { src: "/icons/icon-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
       { src: "/icons/icon-512.png", sizes: "512x512", type: "image/png", purpose: "any" },

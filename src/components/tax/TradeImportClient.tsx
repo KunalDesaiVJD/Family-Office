@@ -63,7 +63,7 @@ const muted = (v: string) => <span className="text-muted">{v}</span>;
 function UploadTile({ icon, title, hint }: { icon: "download" | "documents" | "tally"; title: string; hint: string }) {
   return (
     <div className="flex flex-col items-center justify-center rounded-xl2 border border-dashed border-line bg-slate-50/50 px-4 py-6 text-center">
-      <span className="flex h-10 w-10 items-center justify-center rounded-lg bg-white text-brand-blue shadow-card">
+      <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-brand-blue shadow-card">
         <Icon name={icon} size={20} />
       </span>
       <p className="mt-3 text-sm font-medium text-ink">{title}</p>
@@ -151,12 +151,12 @@ export function TradeImportClient({ batches }: Props) {
 
       {/* Batch selector */}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs font-medium uppercase tracking-wide text-muted">Import Batch</span>
+        <span className="text-[12px] font-medium text-muted">Import Batch</span>
         {batches.map((b) => (
           <button
             key={b.id}
             onClick={() => setSelectedId(b.id)}
-            className={`flex items-center gap-2 rounded-lg border px-3 py-1.5 text-sm transition-colors ${
+            className={`flex items-center gap-2 rounded-xl border px-3 py-1.5 text-sm transition-colors ${
               b.id === batch.id ? "border-brand-blue bg-blue-50 text-brand-blue" : "border-line bg-white text-muted hover:text-ink"
             }`}
           >
@@ -167,7 +167,7 @@ export function TradeImportClient({ batches }: Props) {
       </div>
 
       {/* Summary metrics */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="Total Rows" value={formatNumber(batch.totalRows)} icon={<Icon name="documents" size={18} />} />
         <MetricCard label="Valid Rows" value={formatNumber(batch.validRows)} tone="positive" icon={<Icon name="check" size={18} />} />
         <MetricCard label="Invalid Rows" value={formatNumber(batch.invalidRows)} tone={batch.invalidRows > 0 ? "negative" : "default"} icon={<Icon name="alert" size={18} />} />

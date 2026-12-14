@@ -23,8 +23,8 @@ export function AppShell({ children }: AppShellProps) {
       <div className="lg:pl-64">
         <Topbar onMenuClick={() => setMobileOpen(true)} />
         {/* Bottom padding clears the phone tab bar and the home indicator. */}
-        <main className="mx-auto w-full max-w-content px-4 pb-[calc(5.5rem+env(safe-area-inset-bottom))] pt-6 sm:px-6 lg:px-8 lg:py-8">
-          {children}
+        <main className="mx-auto w-full max-w-content px-4 pb-[calc(6rem+env(safe-area-inset-bottom))] pt-7 sm:px-8 lg:px-12 lg:pb-16 lg:pt-10">
+          <div className="animate-fade-up">{children}</div>
         </main>
       </div>
 

@@ -3,6 +3,8 @@
 import { Prisma } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
+import { notifyLive } from "@api/live/notify";
+
 import { appendAudit } from "@/lib/auditChain";
 import { FUND_MODES, type FundMode } from "@/lib/funds/fundModes";
 import { requireSession } from "@/server/auth/session";
@@ -56,6 +58,7 @@ export async function reportFundTransfer(_prev: FundFormState, form: FormData): 
     action: direction === "PAY_IN" ? "FUNDS_DEPOSIT_REPORTED" : "FUNDS_WITHDRAWAL_REPORTED",
     entity: `FundTransfer · ${account.clientCode} · ${created.id}`,
   });
+  await notifyLive(db, tenant.id, "funds");
   revalidatePath(PATH);
   return { ok: `${direction === "PAY_IN" ? "Deposit" : "Withdrawal"} of Rs ${amount.toLocaleString("en-IN")} recorded.` };
 }
@@ -69,5 +72,6 @@ export async function deleteFundTransfer(form: FormData): Promise<void> {
   if (entry.reportedById !== user.id && user.role !== "family_admin") return;
   await db.fundTransfer.delete({ where: { id: entry.id } });
   await appendAudit(db, { tenantId: tenant.id, actor: user.email, action: "FUNDS_ENTRY_REMOVED", entity: `FundTransfer · ${entry.id}` });
+  await notifyLive(db, tenant.id, "funds");
   revalidatePath(PATH);
 }

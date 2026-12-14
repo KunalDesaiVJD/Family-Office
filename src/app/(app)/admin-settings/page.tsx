@@ -160,7 +160,7 @@ export default async function AdminSettingsPage() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Plan"
           value={tenant ? titleCase(tenant.plan) : "Not set up"}
@@ -195,7 +195,7 @@ export default async function AdminSettingsPage() {
         <div className="grid gap-x-6 gap-y-5 sm:grid-cols-2 lg:grid-cols-3">
           {profileFields.map((field) => (
             <div key={field.label} className="space-y-1">
-              <p className="text-xs uppercase tracking-wide text-muted">
+              <p className="text-[12px] text-muted">
                 {field.label}
               </p>
               <p className="font-medium text-ink">{field.value}</p>
@@ -220,7 +220,7 @@ export default async function AdminSettingsPage() {
           {featureFlags.map((flag) => (
             <div
               key={flag.key}
-              className="flex items-start justify-between gap-4 rounded-lg border border-line p-4"
+              className="flex items-start justify-between gap-4 rounded-xl border border-line p-4"
             >
               <div className="space-y-1">
                 <p className="font-medium text-ink">{flag.label}</p>
