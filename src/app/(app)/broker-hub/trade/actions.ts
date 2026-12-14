@@ -86,6 +86,11 @@ export async function submitOrder(_prev: TicketState, form: FormData): Promise<T
   );
   if (!decision.allowed) return { error: decision.reasons.join(" ") };
 
+  const liveTrading = (await db.featureFlag.findUnique({ where: { tenantId_key: { tenantId: tenant.id, key: "controlledTrading" } } }))?.enabled;
+  if (!liveTrading) {
+    return { error: "Live trading is switched off, so nothing can be sent to Angel. A Family Admin can switch it on at the top of this page." };
+  }
+
   const checkers = checkersRequired(decision.requirement);
   const created = await db.order.create({
     data: {
@@ -109,7 +114,6 @@ export async function submitOrder(_prev: TicketState, form: FormData): Promise<T
   });
   await db.order.update({ where: { id: created.id }, data: { orderTag: orderTagFor(created.id) } });
 
-  const liveTrading = (await db.featureFlag.findUnique({ where: { tenantId_key: { tenantId: tenant.id, key: "controlledTrading" } } }))?.enabled;
   const target = checkers > 0 ? "PENDING_APPROVAL" : "QUEUED";
   await recordStatusChange(
     db,
@@ -120,9 +124,7 @@ export async function submitOrder(_prev: TicketState, form: FormData): Promise<T
       statusReason:
         checkers > 0
           ? `Waiting for ${checkers} approver${checkers > 1 ? "s" : ""}. ${decision.reasons.join(" ")}`
-          : liveTrading
-            ? "Approved automatically. The office PC is sending it to Angel."
-            : "Approved, but live trading is off: it will be refused until it is switched on.",
+          : "Approved automatically. The office PC is sending it to Angel.",
     },
     { id: user.id, label: user.email },
   );
