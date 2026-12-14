@@ -3,6 +3,7 @@ import "server-only";
 import { getDb } from "../db";
 import { withTenant } from "../tenant";
 import { iso, lower, num } from "./mappers";
+import { getBrokerLedger, getBrokerTrades } from "./brokerStatements";
 import type {
   AngelAccount,
   AngelFunds,
@@ -46,8 +47,8 @@ const EMPTY: BrokerHubData = {
 /**
  * Broker Hub data for every Angel account of the tenant. Balances and holdings
  * are written by the office-server sync (the only machine that calls Angel);
- * this reads what it last stored. The broker ledger and sync logs are not
- * stored yet and show as empty.
+ * this reads what it last stored. Trades and the ledger also come from Angel's
+ * statements, which the office PC imports from its report folders.
  */
 export function getBrokerHubData(): Promise<BrokerHubData> {
   return withTenant(EMPTY, async (tenantId) => {
@@ -77,11 +78,17 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         })
       : [];
 
-    const [orders, trades, positions] = await Promise.all([
+    const [orders, trades, positions, brokerTrades, ledger] = await Promise.all([
       db.order.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { createdAt: "desc" }, take: 200 }),
       db.trade.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { tradedAt: "desc" }, take: 200 }),
       db.positionSnapshot.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { symbol: "asc" } }),
+      getBrokerTrades(),
+      getBrokerLedger(),
     ]);
+    // Fills of portal orders also arrive from SmartAPI and the contract note;
+    // show each fill once.
+    const knownFills = new Set(brokerTrades.map((t) => `${t.brokerAccountId}|${t.tradeNo}`));
+    const sourceLabel = { CONTRACT_NOTE: "Contract note", TRADE_SUMMARY: "Trade report", SMARTAPI: "SmartAPI" } as const;
 
     const holdings: AngelHolding[] = snapshots.map((h) => ({
       account: label.get(h.brokerAccountId) ?? h.brokerAccountId,
@@ -141,16 +148,36 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         status: o.status,
         time: iso(o.placedAt ?? o.createdAt),
       })),
-      trades: trades.map((t) => ({
-        id: t.id,
-        account: label.get(t.brokerAccountId) ?? t.brokerAccountId,
-        symbol: t.symbol,
-        side: t.side,
-        quantity: num(t.quantity),
-        price: num(t.price),
-        value: num(t.value),
-        time: iso(t.tradedAt),
-      })),
+      trades: [
+        ...trades
+          .filter((t) => !knownFills.has(`${t.brokerAccountId}|${t.externalId ?? ""}`))
+          .map((t) => ({
+            id: t.id,
+            account: label.get(t.brokerAccountId) ?? t.brokerAccountId,
+            symbol: t.symbol,
+            side: t.side,
+            quantity: num(t.quantity),
+            price: num(t.price),
+            value: num(t.value),
+            time: iso(t.tradedAt),
+            charges: num(t.charges),
+            source: "Portal",
+          })),
+        ...brokerTrades.map((t) => ({
+          id: t.id,
+          account: t.account,
+          symbol: t.symbol,
+          side: t.side,
+          quantity: t.quantity,
+          price: t.price,
+          value: t.value,
+          time: `${t.tradeDate}T${t.tradeTime || "00:00:00"}+05:30`,
+          hasTime: Boolean(t.tradeTime),
+          product: t.product,
+          charges: Math.round((t.brokerage + t.otherCharges) * 100) / 100,
+          source: sourceLabel[t.source],
+        })),
+      ].sort((a, b) => b.time.localeCompare(a.time)),
       positions: positions.map((p) => ({
         account: label.get(p.brokerAccountId) ?? p.brokerAccountId,
         symbol: p.symbol,
@@ -160,7 +187,15 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         ltp: num(p.ltp),
         pnl: num(p.pnl),
       })),
-      ledger: [],
+      ledger: ledger.map((e) => ({
+        account: e.account,
+        date: e.date,
+        particulars: e.description,
+        voucher: [e.book === "Combined" ? "" : e.book, e.exchange.toUpperCase()].filter(Boolean).join(" · ") || (e.isOpening ? "Opening" : "—"),
+        debit: e.debit,
+        credit: e.credit,
+        balance: e.balance,
+      })),
       syncRun: {
         startedAt: lastSyncedAt,
         finishedAt: lastSyncedAt,

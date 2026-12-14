@@ -8,6 +8,8 @@
 //   every 3 sec    track open orders until executed, rejected or cancelled
 //   every 5 min    sync funds, holdings, positions and fills (08:45 to 23:45)
 //   hourly         the same sync outside those hours
+//   every 2 min    import new Angel statements dropped in the report folders
+//                  (contract notes, ledgers, trade reports, tax P&L)
 //   daily          refresh the instrument list
 //   23:50          log out of Angel (sessions end at midnight anyway)
 import { PrismaClient } from "@prisma/client";
@@ -16,11 +18,13 @@ import { loadConfig, log } from "./config";
 import { instrumentsFresh, refreshInstruments } from "./instruments";
 import { OrderWorker } from "./orders";
 import { syncAccount } from "./sync";
+import { importDirs, ReportWatcher } from "../importers/watcher";
 
 const db = new PrismaClient();
 const config = loadConfig();
 const sessions = new AccountSessions(db, config);
 const worker = new OrderWorker(db, sessions, config);
+const reports = new ReportWatcher(db, importDirs());
 
 /** Run a job on an interval, never overlapping itself. */
 function every(ms: number, name: string, job: () => Promise<void>): void {
@@ -71,6 +75,9 @@ async function main(): Promise<void> {
   log(`Angel engine starting. Static IP ${config.staticIp}, local ${config.localIp}`);
   await db.$queryRaw`SELECT 1`;
   every(60 * 60_000, "Instrument refresh", instrumentJob);
+  every(2 * 60_000, "Report import", async () => {
+    await reports.scan();
+  });
   every(60_000, "Sync", syncJob);
   every(1_000, "Order sending", async () => {
     await worker.sendQueued();

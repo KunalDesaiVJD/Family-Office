@@ -21,6 +21,7 @@
     "prisma:studio": "prisma studio",
     "admin:create": "tsx scripts/create-admin.ts",
     "engine": "tsx apps/api/src/engine/main.ts",
+    "import:angel": "tsx apps/api/src/importers/importAll.ts",
     "typecheck:engine": "tsc -p tsconfig.engine.json"
   },
   "prisma": {
@@ -28,7 +29,10 @@
   },
   "dependencies": {
     "@prisma/client": "6.19.3",
+    "exceljs": "^4.4.0",
+    "jszip": "^3.10.2",
     "next": "15.5.20",
+    "pdfjs-dist": "^6.5.438",
     "qrcode": "^1.5.4",
     "react": "19.0.0",
     "react-dom": "19.0.0",

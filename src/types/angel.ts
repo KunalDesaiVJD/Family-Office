@@ -120,6 +120,12 @@ export interface AngelTrade {
   price: number;
   value: number;
   time: string;
+  /** False for the trade report's daily rows, which carry no time. */
+  hasTime?: boolean;
+  product?: string;
+  charges?: number;
+  /** Contract note, Trade report, SmartAPI or Portal. */
+  source?: string;
 }
 
 export interface AngelPosition {
