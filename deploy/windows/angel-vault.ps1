@@ -14,8 +14,16 @@
   pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\angel-vault.ps1"            # add or update an account
   pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\angel-vault.ps1" -Action list
   pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\angel-vault.ps1" -Action remove
+  pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\angel-vault.ps1" -Action import -SourceCsv "F:\Family Office\temp\fwos-angel-import.csv"
+
+  import reads a CSV with the columns ClientCode, Member, ApiKey, Mpin, TotpSeed
+  (Member = the family member's name as shown in the portal), adds every row,
+  never prints a secret, and deletes the CSV afterwards.
 #>
-param([ValidateSet('add', 'list', 'remove')][string]$Action = 'add')
+param(
+    [ValidateSet('add', 'list', 'remove', 'import')][string]$Action = 'add',
+    [string]$SourceCsv
+)
 . "$PSScriptRoot\common.ps1"
 Assert-Admin
 Use-Runtime
@@ -72,6 +80,50 @@ function Restart-Engine {
     }
 }
 
+function Get-Members {
+    $tenant = (Invoke-Sql "SELECT id FROM ""Tenant"" WHERE slug = 'vj-desai-family';").Trim()
+    if (-not $tenant) { throw 'The family is not set up in the database yet. Run install.ps1 first.' }
+    $script:TenantId = $tenant
+    return @(Invoke-Sql @"
+SELECT id, name FROM "FamilyMember" WHERE "tenantId" = :'t' ORDER BY name;
+"@ @{ t = $tenant } | Where-Object { $_ })
+}
+
+# Validate, encrypt into the vault and link the account in the portal. Never prints a secret.
+function Save-Account($vault, [string]$code, [string[]]$member, [string]$apiKey, [string]$mpin, [string]$seed) {
+    $code   = $code.Trim().ToUpper()
+    $apiKey = $apiKey.Trim(); $mpin = $mpin.Trim()
+    $seed   = ($seed -replace '\s', '').ToUpper()
+    if ($code -notmatch '^[A-Z0-9]{3,20}$') { throw 'A client code has only letters and digits.' }
+    if (-not $apiKey) { throw 'The SmartAPI key is required.' }
+    if ($mpin -notmatch '^\d{4,6}$') { throw 'The MPIN is 4 to 6 digits.' }
+    if ($seed -notmatch '^[A-Z2-7]{16,}=*$') { throw 'The TOTP seed is the long code of letters A-Z and digits 2-7.' }
+
+    $key   = Get-VaultKey
+    $plain = [Text.Encoding]::UTF8.GetBytes((@{ apiKey = $apiKey; mpin = $mpin; totpSeed = $seed } | ConvertTo-Json -Compress))
+    $nonce = New-RandomSecret 12
+    $tag   = [byte[]]::new(16)
+    $ct    = [byte[]]::new($plain.Length)
+    [Security.Cryptography.AesGcm]::new($key, 16).Encrypt($nonce, $plain, $ct, $tag)
+    [Array]::Clear($key, 0, $key.Length); [Array]::Clear($plain, 0, $plain.Length)
+
+    $vault.accounts[$code] = @{
+        nonce = [Convert]::ToBase64String($nonce)
+        tag   = [Convert]::ToBase64String($tag)
+        data  = [Convert]::ToBase64String($ct)
+    }
+    Save-Vault $vault
+    Write-Ok "Keys for $code saved in the office vault."
+
+    Invoke-Sql @"
+INSERT INTO "BrokerAccount" (id, "tenantId", "memberId", "ownerName", broker, "clientCode", "credentialRef", "connectionStatus", "pendingAuth", "createdAt", "updatedAt")
+VALUES ('ba_angel_' || lower(:'cc'), :'t', :'m', :'owner', 'Angel One', :'cc', 'vault:angel/' || :'cc', 'AUTH_REQUIRED', true, now(), now())
+ON CONFLICT (id) DO UPDATE SET "memberId" = EXCLUDED."memberId", "ownerName" = EXCLUDED."ownerName",
+  "credentialRef" = EXCLUDED."credentialRef", "connectionStatus" = 'AUTH_REQUIRED', "syncError" = NULL, "updatedAt" = now();
+"@ @{ cc = $code; t = $script:TenantId; m = $member[0]; owner = $member[1] } | Out-Null
+    Write-Ok "Linked $code to $($member[1]) in the portal."
+}
+
 $vault = Read-Vault
 
 switch ($Action) {
@@ -104,55 +156,40 @@ WHERE "clientCode" = :'cc' AND "credentialRef" LIKE 'vault:angel/%';
     }
 
     'add' {
-        $tenant = (Invoke-Sql "SELECT id FROM ""Tenant"" WHERE slug = 'vj-desai-family';").Trim()
-        if (-not $tenant) { throw 'The family is not set up in the database yet. Run install.ps1 first.' }
-        $members = @(Invoke-Sql @"
-SELECT id, name FROM "FamilyMember" WHERE "tenantId" = :'t' ORDER BY name;
-"@ @{ t = $tenant } | Where-Object { $_ })
-
+        $members = Get-Members
         Write-Step 'Add or update an Angel account'
         Write-Host '    Copy each value from your own files. What you type is hidden and never shown again.'
         $code = (Read-Host '    Angel client code (e.g. A123456)').Trim().ToUpper()
-        if ($code -notmatch '^[A-Z0-9]{3,20}$') { throw 'A client code has only letters and digits.' }
-
         for ($i = 0; $i -lt $members.Count; $i++) { Write-Host ("      {0,2}. {1}" -f ($i + 1), ($members[$i] -split "`t")[1]) }
         $pick = [int](Read-Host '    Which family member or HUF owns this account? (number)')
         if ($pick -lt 1 -or $pick -gt $members.Count) { throw 'Pick a number from the list.' }
         $member = $members[$pick - 1] -split "`t"
-
         $apiKey = Read-Secret '    SmartAPI key (from smartapi.angelone.in > My APIs)'
         $mpin   = Read-Secret '    Angel MPIN (4 digits)'
-        $seed   = (Read-Secret '    TOTP seed (the text code shown when you enabled TOTP)') -replace '\s', ''
-        $seed   = $seed.ToUpper()
-        if (-not $apiKey) { throw 'The SmartAPI key is required.' }
-        if ($mpin -notmatch '^\d{4,6}$') { throw 'The MPIN is 4 to 6 digits.' }
-        if ($seed -notmatch '^[A-Z2-7]{16,}=*$') { throw 'The TOTP seed is the long code of letters A-Z and digits 2-7.' }
-
-        $key   = Get-VaultKey
-        $plain = [Text.Encoding]::UTF8.GetBytes((@{ apiKey = $apiKey; mpin = $mpin; totpSeed = $seed } | ConvertTo-Json -Compress))
-        $nonce = New-RandomSecret 12
-        $tag   = [byte[]]::new(16)
-        $ct    = [byte[]]::new($plain.Length)
-        [Security.Cryptography.AesGcm]::new($key, 16).Encrypt($nonce, $plain, $ct, $tag)
-        [Array]::Clear($key, 0, $key.Length); [Array]::Clear($plain, 0, $plain.Length)
+        $seed   = Read-Secret '    TOTP seed (the text code shown when you enabled TOTP)'
+        Save-Account $vault $code $member $apiKey $mpin $seed
         $apiKey = $null; $mpin = $null; $seed = $null
-
-        $vault.accounts[$code] = @{
-            nonce = [Convert]::ToBase64String($nonce)
-            tag   = [Convert]::ToBase64String($tag)
-            data  = [Convert]::ToBase64String($ct)
-        }
-        Save-Vault $vault
-        Write-Ok "Keys for $code saved in the office vault."
-
-        Invoke-Sql @"
-INSERT INTO "BrokerAccount" (id, "tenantId", "memberId", "ownerName", broker, "clientCode", "credentialRef", "connectionStatus", "pendingAuth", "createdAt", "updatedAt")
-VALUES ('ba_angel_' || lower(:'cc'), :'t', :'m', :'owner', 'Angel One', :'cc', 'vault:angel/' || :'cc', 'AUTH_REQUIRED', true, now(), now())
-ON CONFLICT (id) DO UPDATE SET "memberId" = EXCLUDED."memberId", "ownerName" = EXCLUDED."ownerName",
-  "credentialRef" = EXCLUDED."credentialRef", "connectionStatus" = 'AUTH_REQUIRED', "syncError" = NULL, "updatedAt" = now();
-"@ @{ cc = $code; t = $tenant; m = $member[0]; owner = $member[1] } | Out-Null
-        Write-Ok "Linked $code to $($member[1]) in the portal."
         Restart-Engine
     }
+
+    'import' {
+        if (-not $SourceCsv -or -not (Test-Path $SourceCsv)) { throw 'Give -SourceCsv with the path of the CSV to import.' }
+        try {
+            $members = Get-Members
+            $rows = @(Import-Csv $SourceCsv)
+            Write-Step "Importing $($rows.Count) Angel account(s)"
+            foreach ($r in $rows) {
+                $name = "$($r.Member)".Trim()
+                $hit = @($members | Where-Object { ($_ -split "`t")[1] -eq $name })
+                if ($hit.Count -ne 1) { $hit = @($members | Where-Object { ($_ -split "`t")[1] -like "*$name*" }) }
+                if ($hit.Count -ne 1) { Write-Warn2 "Skipped $($r.ClientCode): no single family member matches '$name'."; continue }
+                try { Save-Account $vault "$($r.ClientCode)" ($hit[0] -split "`t") "$($r.ApiKey)" "$($r.Mpin)" "$($r.TotpSeed)" }
+                catch { Write-Warn2 "Skipped $($r.ClientCode): $($_.Exception.Message)" }
+            }
+            $rows = $null
+        } finally { Remove-Item $SourceCsv -Force -ErrorAction SilentlyContinue }
+        Restart-Engine
+    }
+
 }
 Clear-TempDir
