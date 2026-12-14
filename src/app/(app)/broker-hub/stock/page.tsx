@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { Badge, Button, Card, DataTable, EmptyState, PageHeader, type DataTableColumn } from "@/components/ui";
 import { StockMarketPanel } from "@/components/stock/StockMarketPanel";
+import { FamilyHoldingsTable } from "@/components/stock/FamilyHoldingsTable";
 import { ORDER_STATUS } from "@/lib/trading/orderStatus";
 import type { DbOrderStatus } from "@/lib/trading/angelRules";
 import { formatDateTime } from "@/lib/format";
@@ -12,8 +13,6 @@ import { formatDate, formatINR, formatNumber } from "@/lib/format";
 import { requireSession } from "@/server/auth/session";
 import { getStockOrders, getStockView, listHeldStocks, type StockLotRow, type StockOrderRow, type StockTradeRow } from "@/server/data/stockView";
 import { getMarketData } from "@/server/data/market";
-import { pct, signed, tone } from "@/components/trading/terminal/format";
-import Link from "next/link";
 
 export const metadata: Metadata = { title: "Stock View" };
 
@@ -86,8 +85,6 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
     bySymbol.set(h.symbol, row);
   }
   const family = [...bySymbol.values()].sort((a, b) => b.current - a.current);
-  const familyValue = family.reduce((t, r) => t + r.current, 0);
-  const familyCost = family.reduce((t, r) => t + r.invested, 0);
   const base = view?.base ?? "";
 
   return (
@@ -106,9 +103,9 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
       ) : (
         <>
           <PageHeader
-            eyebrow="Broker Hub · Trading tools"
-            title="Stock View"
-            description="One share across every family demat: quantity in each account, every purchase and sale, cost price, and one order to several accounts at once."
+            eyebrow="Broker Hub"
+            title="Portfolio"
+            description="Every share the family holds across all Angel accounts, by stock or by member. Open a stock for its chart, each account's cost, orders, and one order to several accounts at once."
           />
           <TradingToolsNav active={ROUTES.stockView} />
         </>
@@ -121,29 +118,9 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
       )}
 
       {!view && family.length > 0 && (
-        <Card padded={false} title="Family holdings" description={`${family.length} shares across every demat · ${formatINR(familyValue)} at Angel prices · gain ${signed(familyValue - familyCost)}${familyCost ? ` (${pct(((familyValue - familyCost) / familyCost) * 100)})` : ""}`}>
-          <ul className="divide-y divide-line">
-            {family.map((r) => (
-              <li key={r.symbol}>
-                <Link href={`${ROUTES.stockView}?s=${encodeURIComponent(r.symbol)}`} className="flex items-center justify-between gap-3 px-5 py-3.5 transition-colors hover:bg-raised sm:px-7">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[15px] font-semibold text-ink">{r.symbol}</span>
-                    <span className="block text-xs text-muted">
-                      {formatNumber(r.quantity)} shares · {r.accounts.size} {r.accounts.size === 1 ? "account" : "accounts"}
-                    </span>
-                  </span>
-                  <span className="shrink-0 text-right tabular-nums">
-                    <span className="block text-[15px] font-semibold text-ink">{formatINR(r.current)}</span>
-                    <span className={`text-xs font-medium ${tone(r.current - r.invested)}`}>
-                      {signed(r.current - r.invested)}
-                      {r.invested ? ` (${pct(((r.current - r.invested) / r.invested) * 100)})` : ""}
-                    </span>
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <FamilyHoldingsTable
+          rows={(market?.holdings ?? []).map((h) => ({ symbol: h.symbol, account: h.account, quantity: h.quantity, ltp: h.ltp, invested: h.invested, current: h.current, dayPnl: h.dayPnl }))}
+        />
       )}
 
       {!view && family.length === 0 && <EmptyState title="Choose a stock" description="Pick one the family holds, or search any NSE or BSE share to buy it across accounts." />}
