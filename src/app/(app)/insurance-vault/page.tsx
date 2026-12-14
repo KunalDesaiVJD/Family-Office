@@ -11,7 +11,7 @@ import {
 } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatCompactINR, formatDate } from "@/lib/format";
-import { insurancePolicies, premiumsDueSoon } from "@/data/mockInsurance";
+import { listInsurancePolicies, premiumsDueWithin } from "@/server/data/insurance";
 import type { InsurancePolicy } from "@/types/insurance";
 
 export const metadata: Metadata = { title: "Insurance Vault" };
@@ -39,14 +39,6 @@ const STATUS_LABELS: Record<InsurancePolicy["status"], string> = {
   lapsed: "Lapsed",
   matured: "Matured",
 };
-
-const activeCount = insurancePolicies.filter((p) => p.status === "active").length;
-const totalSumAssured = insurancePolicies.reduce((sum, p) => sum + p.sumAssured, 0);
-const totalAnnualPremium = insurancePolicies.reduce((sum, p) => sum + p.annualPremium, 0);
-const graceLapsedCount = insurancePolicies.filter(
-  (p) => p.status === "grace" || p.status === "lapsed",
-).length;
-const premiumsDueCount = premiumsDueSoon.length;
 
 const columns: DataTableColumn<InsurancePolicy>[] = [
   {
@@ -105,7 +97,17 @@ const columns: DataTableColumn<InsurancePolicy>[] = [
   },
 ];
 
-export default function InsuranceVaultPage() {
+export default async function InsuranceVaultPage() {
+  const insurancePolicies = await listInsurancePolicies();
+  const premiumsDueSoon = premiumsDueWithin(insurancePolicies, 45);
+
+  const activeCount = insurancePolicies.filter((p) => p.status === "active").length;
+  const totalSumAssured = insurancePolicies.reduce((sum, p) => sum + p.sumAssured, 0);
+  const totalAnnualPremium = insurancePolicies.reduce((sum, p) => sum + p.annualPremium, 0);
+  const graceLapsedCount = insurancePolicies.filter(
+    (p) => p.status === "grace" || p.status === "lapsed",
+  ).length;
+  const premiumsDueCount = premiumsDueSoon.length;
   return (
     <div className="space-y-8">
       <PageHeader
@@ -156,7 +158,7 @@ export default function InsuranceVaultPage() {
         description="Every family insurance contract with sum assured, premium cadence and current standing."
         padded={false}
       >
-        <DataTable columns={columns} rows={insurancePolicies} />
+        <DataTable columns={columns} rows={insurancePolicies} emptyMessage="No insurance policies recorded yet." />
       </Card>
 
       <Card

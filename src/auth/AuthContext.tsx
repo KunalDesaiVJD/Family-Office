@@ -3,7 +3,7 @@
 import { createContext, useContext, type ReactNode } from "react";
 import type { Permission } from "@/types/rbac";
 import { appRoleCan, APP_ROLES, type AppRole } from "./roles";
-import { MOCK_SESSION, type AuthSession } from "./mockAuth";
+import type { AuthSession } from "./session";
 
 export interface AuthContextValue {
   session: AuthSession;
@@ -22,15 +22,15 @@ function buildValue(session: AuthSession): AuthContextValue {
   };
 }
 
-// Defaults to the mock session so `useAuth()` is always safe to call.
-const AuthContext = createContext<AuthContextValue>(buildValue(MOCK_SESSION));
+// Provided by the signed-in app layout; null outside it.
+const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({
   children,
-  session = MOCK_SESSION,
+  session,
 }: {
   children: ReactNode;
-  session?: AuthSession;
+  session: AuthSession;
 }) {
   return (
     <AuthContext.Provider value={buildValue(session)}>
@@ -40,5 +40,7 @@ export function AuthProvider({
 }
 
 export function useAuth(): AuthContextValue {
-  return useContext(AuthContext);
+  const value = useContext(AuthContext);
+  if (!value) throw new Error("useAuth must be used inside AuthProvider.");
+  return value;
 }

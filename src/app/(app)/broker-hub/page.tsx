@@ -5,22 +5,18 @@ import { ROUTES } from "@/config/routes";
 import { BrokerHubTabs } from "@/components/broker/BrokerHubTabs";
 import { ConnectorStatusBanner } from "@/components/broker/ConnectorStatusBanner";
 import { getConnectorHealth } from "@/lib/brokerStatus";
-import { angelFunds, angelLastSyncedAt } from "@/data/mockAngel";
-import {
-  angelAccounts,
-  angelHoldings,
-  angelOrders,
-  angelTrades,
-  angelPositions,
-  angelLedger,
-  angelSyncRun,
-  angelAccountSyncLogs,
-} from "@/data/mockAngelAccounts";
+import { isDatabaseConfigured } from "@/server/db";
+import { getBrokerHubData } from "@/server/data/angel";
 
 export const metadata: Metadata = { title: "Broker Hub" };
 
-export default function BrokerHubPage() {
-  const health = getConnectorHealth();
+export default async function BrokerHubPage() {
+  const data = await getBrokerHubData();
+  const health = getConnectorHealth({
+    databaseConnected: isDatabaseConfigured(),
+    accountCount: data.accounts.length,
+    lastSyncedAt: data.lastSyncedAt || null,
+  });
 
   return (
     <div className="space-y-6">
@@ -47,16 +43,16 @@ export default function BrokerHubPage() {
 
       <BrokerHubTabs
         health={health}
-        accounts={angelAccounts}
-        holdings={angelHoldings}
-        orders={angelOrders}
-        trades={angelTrades}
-        positions={angelPositions}
-        ledger={angelLedger}
-        syncRun={angelSyncRun}
-        accountSyncLogs={angelAccountSyncLogs}
-        funds={angelFunds}
-        lastSyncedAt={angelLastSyncedAt}
+        accounts={data.accounts}
+        holdings={data.holdings}
+        orders={data.orders}
+        trades={data.trades}
+        positions={data.positions}
+        ledger={data.ledger}
+        syncRun={data.syncRun}
+        accountSyncLogs={data.accountSyncLogs}
+        funds={data.funds}
+        lastSyncedAt={data.lastSyncedAt}
       />
     </div>
   );

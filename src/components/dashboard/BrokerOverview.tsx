@@ -1,10 +1,13 @@
 import { Badge } from "@/components/ui";
-import { brokerAccounts } from "@/data/mockBrokerAccounts";
+import type { BrokerAccount } from "@/types";
 import { connectionTone, connectionLabel } from "@/lib/status";
 import { formatCompactINR, maskClientCode } from "@/lib/format";
 
 /** Compact broker account overview with connection health. */
-export function BrokerOverview() {
+export function BrokerOverview({ brokerAccounts }: { brokerAccounts: BrokerAccount[] }) {
+  if (brokerAccounts.length === 0) {
+    return <p className="px-6 py-8 text-center text-sm text-muted">No broker accounts added yet.</p>;
+  }
   const accounts = [...brokerAccounts].sort(
     (a, b) => b.equityValue - a.equityValue,
   );

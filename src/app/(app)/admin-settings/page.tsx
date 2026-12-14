@@ -10,67 +10,21 @@ import {
 } from "@/components/ui";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { tenant, TENANT_ID } from "@/data/mockDashboard";
-import type { FeatureFlag, TenantUser } from "@/types/tenant";
+import { getTenantProfile, listPortalUsers } from "@/server/data/admin";
+import type { FeatureFlag, Tenant, TenantUser } from "@/types/tenant";
+
+type PortalUser = Awaited<ReturnType<typeof listPortalUsers>>[number];
 import { formatDate, formatDateTime } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Admin Settings" };
 
-const users: TenantUser[] = [
-  {
-    id: "usr_001",
-    tenantId: TENANT_ID,
-    name: "Kunal Desai",
-    email: "kunal@vjdesai.com",
-    role: "owner",
-    status: "active",
-    lastActiveAt: "2026-07-13T09:42:00+05:30",
-  },
-  {
-    id: "usr_002",
-    tenantId: TENANT_ID,
-    name: "Vijay Desai",
-    email: "vijay@vjdesai.com",
-    role: "admin",
-    status: "active",
-    lastActiveAt: "2026-07-13T08:15:00+05:30",
-  },
-  {
-    id: "usr_003",
-    tenantId: TENANT_ID,
-    name: "Neha Desai",
-    email: "neha@vjdesai.com",
-    role: "member",
-    status: "active",
-    lastActiveAt: "2026-07-12T18:30:00+05:30",
-  },
-  {
-    id: "usr_004",
-    tenantId: TENANT_ID,
-    name: "Lata Desai",
-    email: "lata@vjdesai.com",
-    role: "viewer",
-    status: "invited",
-    lastActiveAt: "2026-07-10T11:05:00+05:30",
-  },
-  {
-    id: "usr_005",
-    tenantId: TENANT_ID,
-    name: "Family Office Advisor",
-    email: "advisor@vjdesai.com",
-    role: "advisor",
-    status: "active",
-    lastActiveAt: "2026-06-28T16:20:00+05:30",
-  },
-];
-
-const featureFlags: FeatureFlag[] = [
+const buildFeatureFlags = (flags: Tenant["featureFlags"]): FeatureFlag[] => [
   {
     key: "brokerHub",
     label: "Broker Hub",
     description:
       "Consolidated demat holdings and broker cash across trading accounts.",
-    enabled: tenant.featureFlags.brokerHub ?? true,
+    enabled: flags.brokerHub ?? true,
     scope: "tenant",
   },
   {
@@ -78,7 +32,7 @@ const featureFlags: FeatureFlag[] = [
     label: "Tally Sync",
     description:
       "Ledger reconciliation between books of account and holdings.",
-    enabled: tenant.featureFlags.tallySync ?? true,
+    enabled: flags.tallySync ?? true,
     scope: "tenant",
   },
   {
@@ -86,7 +40,7 @@ const featureFlags: FeatureFlag[] = [
     label: "Tax Centre",
     description:
       "FIFO capital-gains computation, STCG/LTCG schedules and trade import.",
-    enabled: tenant.featureFlags.taxCentre ?? true,
+    enabled: flags.taxCentre ?? true,
     scope: "tenant",
   },
   {
@@ -94,7 +48,7 @@ const featureFlags: FeatureFlag[] = [
     label: "Reconciliation Centre",
     description:
       "Broker holdings, funds and trade book reconciled against the internal ledger.",
-    enabled: tenant.featureFlags.reconciliation ?? true,
+    enabled: flags.reconciliation ?? true,
     scope: "tenant",
   },
   {
@@ -102,7 +56,7 @@ const featureFlags: FeatureFlag[] = [
     label: "Controlled Trading",
     description:
       "Maker-checker order placement with tenant-level approval limits.",
-    enabled: tenant.featureFlags.controlledTrading ?? false,
+    enabled: flags.controlledTrading ?? false,
     scope: "tenant",
   },
   {
@@ -110,7 +64,7 @@ const featureFlags: FeatureFlag[] = [
     label: "Billing & Invoicing",
     description:
       "Subscription plans, usage metering and invoice generation.",
-    enabled: tenant.featureFlags.billing ?? false,
+    enabled: flags.billing ?? false,
     scope: "global",
   },
   {
@@ -126,9 +80,6 @@ const featureFlags: FeatureFlag[] = [
 const titleCase = (value: string): string =>
   value.charAt(0).toUpperCase() + value.slice(1);
 
-const activeUsers = users.filter((user) => user.status === "active").length;
-const distinctRoles = new Set(users.map((user) => user.role)).size;
-const flagsOn = featureFlags.filter((flag) => flag.enabled).length;
 
 const statusToneMap: Record<TenantUser["status"], BadgeTone> = {
   active: "success",
@@ -136,7 +87,7 @@ const statusToneMap: Record<TenantUser["status"], BadgeTone> = {
   suspended: "danger",
 };
 
-const userColumns: DataTableColumn<TenantUser>[] = [
+const userColumns: DataTableColumn<PortalUser>[] = [
   {
     key: "name",
     header: "User",
@@ -177,16 +128,21 @@ const userColumns: DataTableColumn<TenantUser>[] = [
   },
 ];
 
-const profileFields: { label: string; value: string }[] = [
-  { label: "Tenant Name", value: tenant.name },
-  { label: "Slug", value: tenant.slug },
-  { label: "Plan", value: titleCase(tenant.plan) },
-  { label: "Base Currency", value: tenant.baseCurrency },
-  { label: "Primary Contact", value: tenant.primaryContact },
-  { label: "Onboarded", value: formatDate(tenant.onboardedAt) },
-];
 
-export default function AdminSettingsPage() {
+export default async function AdminSettingsPage() {
+  const [tenant, users] = await Promise.all([getTenantProfile(), listPortalUsers()]);
+  const featureFlags = buildFeatureFlags(tenant?.featureFlags ?? {});
+  const activeUsers = users.filter((user) => user.status === "active").length;
+  const distinctRoles = new Set(users.map((user) => user.role)).size;
+  const flagsOn = featureFlags.filter((flag) => flag.enabled).length;
+  const profileFields: { label: string; value: string }[] = [
+    { label: "Tenant Name", value: tenant?.name ?? "Not set up" },
+    { label: "Slug", value: tenant?.slug ?? "" },
+    { label: "Plan", value: tenant ? titleCase(tenant.plan) : "" },
+    { label: "Base Currency", value: tenant?.baseCurrency ?? "INR" },
+    { label: "Primary Contact", value: tenant?.primaryContact || "Not set" },
+    { label: "Onboarded", value: tenant ? formatDate(tenant.onboardedAt) : "" },
+  ];
   return (
     <div className="space-y-8">
       <PageHeader
@@ -207,7 +163,7 @@ export default function AdminSettingsPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           label="Plan"
-          value={titleCase(tenant.plan)}
+          value={tenant ? titleCase(tenant.plan) : "Not set up"}
           sublabel="Subscription tier"
           icon={<Icon name="admin" size={18} />}
         />
@@ -253,7 +209,7 @@ export default function AdminSettingsPage() {
         description="Directory of members, advisors and auditors with access to the tenant."
         padded={false}
       >
-        <DataTable columns={userColumns} rows={users} />
+        <DataTable columns={userColumns} rows={users} emptyMessage="No portal users yet." />
       </Card>
 
       <Card

@@ -3,6 +3,7 @@
 import { Icon } from "@/components/icons";
 import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/auth/AuthContext";
+import { signOut } from "@/app/login/actions";
 
 interface TopbarProps {
   onMenuClick: () => void;
@@ -20,8 +21,8 @@ function initialsOf(name: string): string {
 
 /**
  * Sticky application top bar. The menu button toggles the sidebar on mobile.
- * User / tenant come from the (mock) auth context; search / notifications are
- * presentational placeholders in this foundation build.
+ * User / tenant come from the signed-in session; search / notifications are
+ * presentational placeholders for now.
  */
 export function Topbar({ onMenuClick }: TopbarProps) {
   const { session, roleLabel } = useAuth();
@@ -57,7 +58,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         {/* Tenant switcher (single tenant today; SaaS-ready) */}
         <button className="hidden items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink hover:bg-slate-50 md:flex">
           <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-navy text-[10px] font-semibold text-white">
-            VJ
+            {initialsOf(tenantName)}
           </span>
           <span className="max-w-[9rem] truncate">{tenantName}</span>
           <Icon name="chevronDown" size={14} className="text-muted" />
@@ -65,8 +66,8 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         {/* Environment badge */}
         <span className="hidden lg:block">
-          <Badge tone="info" dot>
-            Mock data
+          <Badge tone="success" dot>
+            Live
           </Badge>
         </span>
 
@@ -89,6 +90,15 @@ export function Topbar({ onMenuClick }: TopbarProps) {
             <p className="text-[11px] text-muted">{roleLabel}</p>
           </div>
         </div>
+
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="flex h-9 items-center rounded-lg px-2 text-sm text-muted hover:bg-slate-100 hover:text-ink"
+          >
+            Sign out
+          </button>
+        </form>
       </div>
     </header>
   );

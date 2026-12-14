@@ -6,7 +6,7 @@ import {
   type MasterDetailField,
   type MasterBadgeSpec,
 } from "@/components/master/MasterDataManager";
-import { legalEntities } from "@/data/mockFamily";
+import { listLegalEntities } from "@/server/data/family";
 
 export const metadata: Metadata = { title: "Legal Entities" };
 
@@ -23,51 +23,52 @@ const statusBadge: Record<string, MasterBadgeSpec> = {
   active: { tone: "success", label: "Registered" },
 };
 
-const rows = legalEntities.map((e) => ({
-  id: e.id,
-  tenantId: e.tenantId,
-  name: e.name,
-  type: e.type,
-  pan: e.pan,
-  jurisdiction: e.jurisdiction,
-  incorporatedOn: e.incorporatedOn,
-  status: "active",
-}));
+export default async function LegalEntitiesMasterPage() {
+  const legalEntities = await listLegalEntities();
+  const rows = legalEntities.map((e) => ({
+    id: e.id,
+    tenantId: e.tenantId,
+    name: e.name,
+    type: e.type,
+    pan: e.pan,
+    jurisdiction: e.jurisdiction,
+    incorporatedOn: e.incorporatedOn,
+    status: "active",
+  }));
 
-const columns: MasterColumn[] = [
-  { key: "name", header: "Entity", type: "strong" },
-  { key: "type", header: "Type", type: "badge", badgeMap: typeBadge },
-  { key: "pan", header: "PAN", type: "mono" },
-  { key: "jurisdiction", header: "Jurisdiction", type: "muted" },
-  { key: "incorporatedOn", header: "Incorporated", type: "date" },
-  { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
-];
+  const columns: MasterColumn[] = [
+    { key: "name", header: "Entity", type: "strong" },
+    { key: "type", header: "Type", type: "badge", badgeMap: typeBadge },
+    { key: "pan", header: "PAN", type: "mono" },
+    { key: "jurisdiction", header: "Jurisdiction", type: "muted" },
+    { key: "incorporatedOn", header: "Incorporated", type: "date" },
+    { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
+  ];
 
-const filters: MasterFilter[] = [
-  {
-    key: "type",
-    label: "Type",
-    options: [
-      { value: "individual", label: "Individual" },
-      { value: "huf", label: "HUF" },
-      { value: "private_limited", label: "Private Limited" },
-      { value: "llp", label: "LLP" },
-      { value: "partnership", label: "Partnership" },
-      { value: "trust", label: "Trust" },
-    ],
-  },
-];
+  const filters: MasterFilter[] = [
+    {
+      key: "type",
+      label: "Type",
+      options: [
+        { value: "individual", label: "Individual" },
+        { value: "huf", label: "HUF" },
+        { value: "private_limited", label: "Private Limited" },
+        { value: "llp", label: "LLP" },
+        { value: "partnership", label: "Partnership" },
+        { value: "trust", label: "Trust" },
+      ],
+    },
+  ];
 
-const detailFields: MasterDetailField[] = [
-  { key: "name", label: "Entity", type: "strong" },
-  { key: "type", label: "Type", type: "badge", badgeMap: typeBadge },
-  { key: "pan", label: "PAN", type: "mono" },
-  { key: "jurisdiction", label: "Jurisdiction", type: "muted" },
-  { key: "incorporatedOn", label: "Incorporated", type: "date" },
-  { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
-];
+  const detailFields: MasterDetailField[] = [
+    { key: "name", label: "Entity", type: "strong" },
+    { key: "type", label: "Type", type: "badge", badgeMap: typeBadge },
+    { key: "pan", label: "PAN", type: "mono" },
+    { key: "jurisdiction", label: "Jurisdiction", type: "muted" },
+    { key: "incorporatedOn", label: "Incorporated", type: "date" },
+    { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
+  ];
 
-export default function LegalEntitiesMasterPage() {
   return (
     <MasterDataManager
       eyebrow="V J Desai Family · Master Data"

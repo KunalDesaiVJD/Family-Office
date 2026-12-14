@@ -1,59 +1,53 @@
-// Environment-based connector status. Reads DATA_SOURCE (NEXT_PUBLIC_DATA_SOURCE)
-// and reports whether the app is serving mock data or is bound to the live
-// Angel One connector. No live API is called and no credentials are read here.
+// Angel One connector status as shown in the portal. Angel is called only by
+// the office server (static IP); the portal reads what that sync stored, so
+// the status here reflects the last stored sync, not a live call.
 
-import { DATA_SOURCE } from "@/config/dataSource";
-import { angelLastSyncedAt } from "@/data/mockAngel";
 import type { ConnectorHealth } from "@/types/angel";
 
-/**
- * The live Angel One connector requires backend credentials that are NOT yet
- * provisioned, so it is treated as "not configured" in this build. When the
- * backend is wired up this will be derived from the backend /health response.
- */
-export const ANGEL_LIVE_CONFIGURED = false;
-
-export function getConnectorHealth(): ConnectorHealth {
-  const mode = DATA_SOURCE; // "mock" | "live"
-  const configured = ANGEL_LIVE_CONFIGURED;
+export function getConnectorHealth(input: {
+  databaseConnected: boolean;
+  accountCount: number;
+  lastSyncedAt: string | null;
+}): ConnectorHealth {
   const base = {
     connector: "Angel One",
-    mode,
-    configured,
+    mode: "live",
+    configured: input.databaseConnected,
     readOnly: true,
     tradingEnabled: false,
-    baseUrlConfigured: configured,
-    lastCheckedAt: angelLastSyncedAt,
+    baseUrlConfigured: input.databaseConnected,
+    lastCheckedAt: input.lastSyncedAt ?? "",
   } as const;
 
-  if (mode === "live" && !configured) {
+  if (!input.databaseConnected) {
     return {
       ...base,
       state: "live_unconfigured",
-      label: "Live · not configured",
+      label: "Database not connected",
       tone: "warning",
-      message:
-        "The live Angel One connector is selected but not configured. Sample data is shown until backend credentials are provisioned.",
+      message: "The portal is not connected to the database yet, so no figures can be shown.",
     };
   }
 
-  if (mode === "live") {
+  if (input.accountCount === 0 || !input.lastSyncedAt) {
     return {
       ...base,
-      state: "live",
-      label: "Live",
-      tone: "success",
-      message: "Connected to the live Angel One connector (read-only).",
+      state: "live_unconfigured",
+      label: "Waiting for first sync",
+      tone: "warning",
+      message:
+        input.accountCount === 0
+          ? "No Angel accounts are set up yet. Add them in Master Data; the office server then syncs them every morning."
+          : "No Angel sync has been recorded yet. The office server syncs every account after its morning login.",
     };
   }
 
   return {
     ...base,
-    state: "mocked",
-    label: "Mock data",
-    tone: "info",
-    message:
-      "Serving mock data. The live Angel One connector is not configured yet.",
+    state: "live",
+    label: "Live",
+    tone: "success",
+    message: "Figures are from the office server's last Angel sync. Trading is not enabled yet.",
   };
 }
 

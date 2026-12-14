@@ -3,13 +3,13 @@ import type { Metadata } from "next";
 import { Badge, Card, DataTable, MetricCard, PageHeader } from "@/components/ui";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { MOCK_USERS } from "@/auth/mockAuth";
-import { brokerAccounts } from "@/data/mockBrokerAccounts";
+import { SEGMENT_LABELS } from "@/config/segments";
+import { listBrokerAccounts } from "@/server/data/brokers";
 import {
-  SEGMENT_LABELS,
-  approvalPolicies,
-  permissionGrants,
-} from "@/data/mockControlPanel";
+  listApprovalPolicies,
+  listPermissionGrants,
+  listTenantUsers,
+} from "@/server/data/controlPanel";
 import { formatCompactINR } from "@/lib/format";
 import type {
   ApprovalPolicy,
@@ -20,14 +20,7 @@ import type {
 
 export const metadata: Metadata = { title: "Control Panel" };
 
-const userName = (id: string): string =>
-  MOCK_USERS.find((u) => u.id === id)?.name ?? id;
-
-const accountName = (id: string | null): string => {
-  if (id === null) return "All accounts";
-  const a = brokerAccounts.find((b) => b.id === id);
-  return a ? `${a.ownerName} · ${a.clientCode}` : id;
-};
+type Lookup = Map<string, string>;
 
 const segmentName = (s: TradingSegment | null): string =>
   s === null ? "All segments" : SEGMENT_LABELS[s];
@@ -52,7 +45,10 @@ function rights(g: PermissionGrant): string {
   return r.length ? r.join(", ") : "None";
 }
 
-const grantColumns: DataTableColumn<PermissionGrant>[] = [
+function grantColumns(users: Lookup, accounts: Lookup): DataTableColumn<PermissionGrant>[] {
+  const userName = (id: string) => users.get(id) ?? id;
+  const accountName = (id: string | null) => (id === null ? "All accounts" : accounts.get(id) ?? id);
+  return [
   { key: "userId", header: "User", render: (_, g) => <span className="font-medium">{userName(g.userId)}</span> },
   { key: "brokerAccountId", header: "Account", render: (_, g) => accountName(g.brokerAccountId) },
   { key: "segment", header: "Segment", render: (_, g) => segmentName(g.segment) },
@@ -70,8 +66,11 @@ const grantColumns: DataTableColumn<PermissionGrant>[] = [
     render: (_, g) => <Badge tone={g.active ? "success" : "neutral"} dot>{g.active ? "Active" : "Inactive"}</Badge>,
   },
 ];
+}
 
-const policyColumns: DataTableColumn<ApprovalPolicy>[] = [
+function policyColumns(accounts: Lookup): DataTableColumn<ApprovalPolicy>[] {
+  const accountName = (id: string | null) => (id === null ? "All accounts" : accounts.get(id) ?? id);
+  return [
   { key: "priority", header: "Order", align: "right" },
   { key: "name", header: "Rule", render: (_, p) => <span className="font-medium">{p.name}</span> },
   { key: "brokerAccountId", header: "Account", render: (_, p) => accountName(p.brokerAccountId) },
@@ -83,8 +82,17 @@ const policyColumns: DataTableColumn<ApprovalPolicy>[] = [
     render: (_, p) => <Badge tone={REQUIREMENT[p.requirement].tone}>{REQUIREMENT[p.requirement].label}</Badge>,
   },
 ];
+}
 
-export default function ControlPanelPage() {
+export default async function ControlPanelPage() {
+  const [permissionGrants, approvalPolicies, users, brokerAccounts] = await Promise.all([
+    listPermissionGrants(),
+    listApprovalPolicies(),
+    listTenantUsers(),
+    listBrokerAccounts(),
+  ]);
+  const userLookup: Lookup = new Map(users.map((u) => [u.id, u.name]));
+  const accountLookup: Lookup = new Map(brokerAccounts.map((a) => [a.id, `${a.ownerName} · ${a.clientCode}`]));
   const activeGrants = permissionGrants.filter((g) => g.active);
   const traders = new Set(activeGrants.filter((g) => g.canCreate).map((g) => g.userId)).size;
   const checkers = new Set(activeGrants.filter((g) => g.canApprove).map((g) => g.userId)).size;
@@ -95,7 +103,7 @@ export default function ControlPanelPage() {
       <PageHeader
         eyebrow="System"
         title="Control Panel"
-        description="Who may trade which account and segment, their limits, and which orders need a second person to approve. Every change to these rules is itself approved and audit-logged. Figures shown are the proposed defaults."
+        description="Who may trade which account and segment, their limits, and which orders need a second person to approve. Every change to these rules is itself approved and audit-logged."
       />
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -110,7 +118,11 @@ export default function ControlPanelPage() {
         description="One row per grant. A user may place an order when any active grant covers the account and segment and the order fits its limits."
         padded={false}
       >
-        <DataTable columns={grantColumns} rows={permissionGrants} />
+        <DataTable
+          columns={grantColumns(userLookup, accountLookup)}
+          rows={permissionGrants}
+          emptyMessage="No permissions granted yet. Add portal users first."
+        />
       </Card>
 
       <Card
@@ -118,7 +130,7 @@ export default function ControlPanelPage() {
         description="Checked in order; the first rule that matches an order decides its approval. Orders that match no rule are blocked."
         padded={false}
       >
-        <DataTable columns={policyColumns} rows={policies} />
+        <DataTable columns={policyColumns(accountLookup)} rows={policies} emptyMessage="No approval rules yet." />
       </Card>
     </div>
   );

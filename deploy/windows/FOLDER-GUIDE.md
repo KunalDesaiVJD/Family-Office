@@ -1,0 +1,29 @@
+# F:\Family Office: folder guide
+
+Every file for Family Wealth OS lives here, in these folders only.
+
+| Folder | What goes in it | Who changes it |
+| --- | --- | --- |
+| `app\` | The program code (a git copy of the repository). | `update.ps1` only |
+| `runtime\node\`, `runtime\postgresql\` | Node.js and PostgreSQL programs. | `install.ps1` only |
+| `data\postgresql\` | The database files. Never edit or copy these by hand; use backups. | PostgreSQL |
+| `secrets\` | Database password, 2FA key, Vercel link key, backup key. Administrators only. | `install.ps1` only |
+| `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
+| `backups\` | Encrypted nightly database backups (30 days kept). | `backup.ps1` |
+| `logs\` | Portal and backup logs. | the scripts |
+| `temp\` | Scratch files while a script runs. Emptied when the work is over. | the scripts |
+| `Credentials\` | Your own Angel API files. The scripts never read or change it. | you |
+
+Nothing else should be saved in the top folder apart from this `README.md`.
+
+## File names
+
+All names are lowercase, words joined with hyphens, starting with `fwos-`, and
+dates written as `yyyymmdd` or `yyyymmdd-hhmm` (24-hour, India time):
+
+| Kind | Pattern | Example |
+| --- | --- | --- |
+| Database backup | `fwos-db-yyyymmdd-hhmm.dump.enc` | `fwos-db-20261215-0100.dump.enc` |
+| Backup log | `fwos-backup-yyyymmdd-hhmm.log` | `fwos-backup-20261215-0100.log` |
+| Portal log | `fwos-portal-yyyymmdd.log` | `fwos-portal-20261215.log` |
+| Restore scratch | `fwos-restore-yyyymmdd-hhmm.dump` (in `temp\`, deleted after) | |

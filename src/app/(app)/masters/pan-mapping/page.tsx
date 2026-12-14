@@ -6,7 +6,7 @@ import {
   type MasterDetailField,
   type MasterBadgeSpec,
 } from "@/components/master/MasterDataManager";
-import { panRecords } from "@/data/mockPanRegistry";
+import { listPanRecords } from "@/server/data/family";
 
 export const metadata: Metadata = { title: "PAN Mapping" };
 
@@ -25,6 +25,10 @@ const subtypeLabels: Record<string, string> = {
   self: "Self",
   spouse: "Spouse",
   mother: "Mother",
+  daughter_in_law: "Daughter-in-law",
+  grandson: "Grandson",
+  granddaughter: "Granddaughter",
+  relative: "Relative",
   son: "Son",
   daughter: "Daughter",
   huf: "HUF",
@@ -35,56 +39,57 @@ const subtypeLabels: Record<string, string> = {
   individual: "Individual",
 };
 
-const rows = panRecords.map((r) => ({
-  id: r.id,
-  tenantId: r.tenantId,
-  pan: r.pan,
-  holderName: r.holderName,
-  holderType: r.holderType,
-  subtype: r.subtype,
-  subtypeLabel: subtypeLabels[r.subtype] ?? r.subtype,
-  linkedTo: r.linkedTo,
-  status: r.status,
-}));
+export default async function PanMappingMasterPage() {
+  const panRecords = await listPanRecords();
+  const rows = panRecords.map((r) => ({
+    id: r.id,
+    tenantId: r.tenantId,
+    pan: r.pan,
+    holderName: r.holderName,
+    holderType: r.holderType,
+    subtype: r.subtype,
+    subtypeLabel: subtypeLabels[r.subtype] ?? r.subtype,
+    linkedTo: r.linkedTo,
+    status: r.status,
+  }));
 
-const columns: MasterColumn[] = [
-  { key: "pan", header: "PAN", type: "mono" },
-  { key: "holderName", header: "Holder", type: "strong" },
-  { key: "holderType", header: "Holder Type", type: "badge", badgeMap: holderTypeBadge },
-  { key: "subtypeLabel", header: "Classification", type: "muted" },
-  { key: "linkedTo", header: "Linked To", type: "muted" },
-  { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
-];
+  const columns: MasterColumn[] = [
+    { key: "pan", header: "PAN", type: "mono" },
+    { key: "holderName", header: "Holder", type: "strong" },
+    { key: "holderType", header: "Holder Type", type: "badge", badgeMap: holderTypeBadge },
+    { key: "subtypeLabel", header: "Classification", type: "muted" },
+    { key: "linkedTo", header: "Linked To", type: "muted" },
+    { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
+  ];
 
-const filters: MasterFilter[] = [
-  {
-    key: "holderType",
-    label: "Holder Type",
-    options: [
-      { value: "individual", label: "Individual" },
-      { value: "entity", label: "Entity" },
-    ],
-  },
-  {
-    key: "status",
-    label: "Status",
-    options: [
-      { value: "active", label: "Active" },
-      { value: "inactive", label: "Inactive" },
-    ],
-  },
-];
+  const filters: MasterFilter[] = [
+    {
+      key: "holderType",
+      label: "Holder Type",
+      options: [
+        { value: "individual", label: "Individual" },
+        { value: "entity", label: "Entity" },
+      ],
+    },
+    {
+      key: "status",
+      label: "Status",
+      options: [
+        { value: "active", label: "Active" },
+        { value: "inactive", label: "Inactive" },
+      ],
+    },
+  ];
 
-const detailFields: MasterDetailField[] = [
-  { key: "pan", label: "PAN", type: "mono" },
-  { key: "holderName", label: "Holder", type: "strong" },
-  { key: "holderType", label: "Holder Type", type: "badge", badgeMap: holderTypeBadge },
-  { key: "subtypeLabel", label: "Classification", type: "muted" },
-  { key: "linkedTo", label: "Linked To", type: "muted" },
-  { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
-];
+  const detailFields: MasterDetailField[] = [
+    { key: "pan", label: "PAN", type: "mono" },
+    { key: "holderName", label: "Holder", type: "strong" },
+    { key: "holderType", label: "Holder Type", type: "badge", badgeMap: holderTypeBadge },
+    { key: "subtypeLabel", label: "Classification", type: "muted" },
+    { key: "linkedTo", label: "Linked To", type: "muted" },
+    { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
+  ];
 
-export default function PanMappingMasterPage() {
   return (
     <MasterDataManager
       eyebrow="V J Desai Family · Master Data"

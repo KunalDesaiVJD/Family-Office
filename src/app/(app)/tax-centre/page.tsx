@@ -4,13 +4,13 @@ import { Button, PageHeader } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { ROUTES } from "@/config/routes";
 import { TaxCentreClient } from "@/components/tax/TaxCentreClient";
-import { mockLedger, mockNormalizedTrades } from "@/data/mockPortfolio";
-import { mockImportBatches } from "@/data/mockTrades";
+import { getPortfolioData, listImportBatches } from "@/server/data/portfolio";
 
 export const metadata: Metadata = { title: "Tax Centre" };
 
-export default function TaxCentrePage() {
-  const pendingReview = mockImportBatches
+export default async function TaxCentrePage() {
+  const [{ ledger, trades }, batches] = await Promise.all([getPortfolioData(), listImportBatches()]);
+  const pendingReview = batches
     .filter((b) => b.status === "awaiting_review" || b.status === "validated")
     .reduce((sum, b) => sum + Math.max(b.invalidRows + b.duplicateRows, b.totalRows - b.importedRows), 0);
 
@@ -36,11 +36,11 @@ export default function TaxCentrePage() {
       />
 
       <TaxCentreClient
-        closedLots={mockLedger.closedLots}
-        openLots={mockLedger.openLots}
-        holdings={mockLedger.accountHoldings}
-        trades={mockNormalizedTrades}
-        batches={mockImportBatches}
+        closedLots={ledger.closedLots}
+        openLots={ledger.openLots}
+        holdings={ledger.accountHoldings}
+        trades={trades}
+        batches={batches}
         pendingReview={pendingReview}
       />
     </div>

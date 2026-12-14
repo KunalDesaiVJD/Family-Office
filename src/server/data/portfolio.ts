@@ -1,0 +1,144 @@
+import "server-only";
+
+import { cache } from "react";
+
+import { buildPortfolioLedger } from "@/lib/portfolio/holdingsLedger";
+import { runHoldingReconciliation } from "@/lib/portfolio/reconciliationEngine";
+import { normalizeTrades } from "@/lib/portfolio/tradeNormalizer";
+import type {
+  BrokerHolding,
+  ImportedTrade,
+  NormalizedTrade,
+  PortfolioHoldingLedger,
+  PriceMap,
+  ReconciliationException,
+  ReconciliationRun,
+  TradeImportBatch,
+} from "@/lib/portfolio/types";
+import { getDb } from "../db";
+import { getCurrentTenantId } from "../tenant";
+import { iso, num } from "./mappers";
+
+export interface PortfolioData {
+  trades: NormalizedTrade[];
+  ledger: PortfolioHoldingLedger;
+  brokerHoldings: BrokerHolding[];
+}
+
+const EMPTY_LEDGER = buildPortfolioLedger([], {});
+
+/**
+ * Runs the FIFO engine over every trade stored for the tenant, priced at the
+ * last LTP the office-server sync stored. Cached per request so the Tax
+ * Centre, Reconciliation Centre and Dashboard share one computation.
+ */
+export const getPortfolioData = cache(async (): Promise<PortfolioData> => {
+  const tenantId = await getCurrentTenantId();
+  if (!tenantId) return { trades: [], ledger: EMPTY_LEDGER, brokerHoldings: [] };
+  const db = getDb();
+
+  const [rows, snapshots] = await Promise.all([
+    db.trade.findMany({
+      where: { tenantId },
+      orderBy: { tradedAt: "asc" },
+      include: {
+        instrument: { select: { isin: true, exchange: true } },
+        order: { select: { brokerOrderId: true, exchange: true } },
+        brokerAccount: { include: { member: { select: { id: true, panProfileId: true } } } },
+      },
+    }),
+    latestSnapshots(tenantId),
+  ]);
+
+  const imported: ImportedTrade[] = rows.map((t) => ({
+    tenantId,
+    familyMemberId: t.brokerAccount.member?.id ?? "",
+    panId: t.brokerAccount.member?.panProfileId ?? "",
+    brokerAccountId: t.brokerAccountId,
+    clientCode: t.brokerAccount.clientCode,
+    accountOwner: t.brokerAccount.ownerName,
+    tradeDateTime: iso(t.tradedAt),
+    orderId: t.order.brokerOrderId ?? t.orderId,
+    tradeId: t.externalId ?? t.id,
+    exchange: t.order.exchange ?? t.instrument?.exchange ?? "NSE",
+    tradingSymbol: t.symbol,
+    isin: t.instrument?.isin ?? undefined,
+    buySell: t.side,
+    quantity: num(t.quantity),
+    price: num(t.price),
+    grossAmount: num(t.value),
+    otherCharges: num(t.charges),
+    source: "angel_api",
+  }));
+  const trades = normalizeTrades(imported);
+
+  const prices: PriceMap = {};
+  for (const s of snapshots) if (s.isin) prices[s.isin] = s.ltp;
+
+  return {
+    trades,
+    ledger: trades.length ? buildPortfolioLedger(trades, prices) : EMPTY_LEDGER,
+    brokerHoldings: snapshots
+      .filter((s) => s.isin)
+      .map((s) => ({
+        tenantId,
+        brokerAccountId: s.brokerAccountId,
+        clientCode: s.clientCode,
+        accountOwner: s.accountOwner,
+        isin: s.isin as string,
+        tradingSymbol: s.symbol,
+        quantity: s.quantity,
+      })),
+  };
+});
+
+async function latestSnapshots(tenantId: string) {
+  const db = getDb();
+  const latest = await db.holdingSnapshot.groupBy({
+    by: ["brokerAccountId"],
+    where: { tenantId },
+    _max: { asOf: true },
+  });
+  if (latest.length === 0) return [];
+  const rows = await db.holdingSnapshot.findMany({
+    where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })) },
+    include: { instrument: true, brokerAccount: { select: { clientCode: true, ownerName: true } } },
+  });
+  return rows.map((r) => ({
+    brokerAccountId: r.brokerAccountId,
+    clientCode: r.brokerAccount.clientCode,
+    accountOwner: r.brokerAccount.ownerName,
+    isin: r.instrument.isin,
+    symbol: r.instrument.symbol,
+    quantity: num(r.quantity),
+    ltp: num(r.ltp),
+  }));
+}
+
+/**
+ * Holding reconciliation, computed on request: Angel's last stored holdings
+ * against the internal FIFO ledger. Runs only when both sides have data.
+ */
+export async function getReconciliation(): Promise<{
+  runs: ReconciliationRun[];
+  exceptions: ReconciliationException[];
+  lastRunAt: string;
+}> {
+  const tenantId = await getCurrentTenantId();
+  const { ledger, brokerHoldings, trades } = await getPortfolioData();
+  if (!tenantId || brokerHoldings.length === 0 || trades.length === 0) {
+    return { runs: [], exceptions: [], lastRunAt: "" };
+  }
+  const now = new Date().toISOString();
+  const outcome = runHoldingReconciliation(brokerHoldings, ledger.accountHoldings, {
+    runId: `recon_holdings_${now.slice(0, 10)}`,
+    tenantId,
+    now,
+  });
+  return { runs: [outcome.run], exceptions: outcome.exceptions, lastRunAt: now };
+}
+
+/** Trade import batches are not stored yet (Phase 2 importers). */
+export async function listImportBatches(): Promise<TradeImportBatch[]> {
+  return [];
+}

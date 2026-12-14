@@ -1,13 +1,19 @@
 import { Badge } from "@/components/ui";
-import { recentExceptions } from "@/data/mockDashboard";
+import type { ReconciliationException } from "@/types";
 import { severityTone, severityLabel } from "@/lib/status";
 import { formatINR } from "@/lib/format";
 
 const severityRank = { high: 0, medium: 1, low: 2 } as const;
 
 /** Top open reconciliation exceptions, prioritised by severity then amount. */
-export function ExceptionsPreview({ limit = 5 }: { limit?: number }) {
-  const items = recentExceptions
+export function ExceptionsPreview({
+  exceptions,
+  limit = 5,
+}: {
+  exceptions: ReconciliationException[];
+  limit?: number;
+}) {
+  const items = exceptions
     .filter((e) => e.status !== "resolved")
     .sort(
       (a, b) =>
@@ -15,6 +21,10 @@ export function ExceptionsPreview({ limit = 5 }: { limit?: number }) {
         b.amount - a.amount,
     )
     .slice(0, limit);
+
+  if (items.length === 0) {
+    return <p className="px-6 py-8 text-center text-sm text-muted">No open exceptions.</p>;
+  }
 
   return (
     <ul className="divide-y divide-line">

@@ -2,18 +2,14 @@ import type { Metadata } from "next";
 
 import { Badge, Button, Card, DataTable, PageHeader } from "@/components/ui";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
-import { brokerAccounts } from "@/data/mockBrokerAccounts";
-import { fundTransfers, fundsPosition } from "@/data/mockFunds";
+import { listBrokerAccounts } from "@/server/data/brokers";
+import { getFundsPositions, listFundTransfers, type FundsPosition } from "@/server/data/funds";
 import { checkFunds } from "@/lib/funds/fundsCheck";
 import { formatDate, formatINR } from "@/lib/format";
 import type { FundTransfer, FundTransferStatus, FundsCheckMessage } from "@/types/funds";
 
 export const metadata: Metadata = { title: "Funds Register" };
 
-const accountName = (id: string): string => {
-  const a = brokerAccounts.find((b) => b.id === id);
-  return a ? `${a.ownerName} · ${a.clientCode}` : id;
-};
 
 const STATUS: Record<FundTransferStatus, { label: string; tone: BadgeTone }> = {
   reported: { label: "Reported", tone: "warning" },
@@ -27,17 +23,9 @@ const SEVERITY_TONE: Record<FundsCheckMessage["severity"], BadgeTone> = {
   info: "success",
 };
 
-type PositionRow = (typeof fundsPosition)[number] & { id: string; message: FundsCheckMessage };
+type PositionRow = FundsPosition & { id: string; message: FundsCheckMessage };
 
-const positionRows: PositionRow[] = fundsPosition.map((p) => ({
-  ...p,
-  id: p.brokerAccountId,
-  // required = 0: this is the standing comparison, not a specific order.
-  message: checkFunds({ required: 0, recordedAvailable: p.recordedAvailable, brokerAvailable: p.brokerAvailable })
-    .messages[0],
-}));
-
-const positionColumns: DataTableColumn<PositionRow>[] = [
+const positionColumns = (accountName: (id: string) => string): DataTableColumn<PositionRow>[] => [
   { key: "brokerAccountId", header: "Account", render: (_, r) => <span className="font-medium">{accountName(r.brokerAccountId)}</span> },
   { key: "recordedAvailable", header: "Per our books", align: "right", render: (_, r) => formatINR(r.recordedAvailable) },
   {
@@ -60,7 +48,7 @@ const positionColumns: DataTableColumn<PositionRow>[] = [
   },
 ];
 
-const transferColumns: DataTableColumn<FundTransfer>[] = [
+const transferColumns = (accountName: (id: string) => string): DataTableColumn<FundTransfer>[] => [
   { key: "transferDate", header: "Date", render: (_, t) => formatDate(t.transferDate) },
   { key: "brokerAccountId", header: "Account", render: (_, t) => accountName(t.brokerAccountId) },
   {
@@ -75,13 +63,25 @@ const transferColumns: DataTableColumn<FundTransfer>[] = [
   { key: "status", header: "Status", render: (_, t) => <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge> },
 ];
 
-export default function FundsRegisterPage() {
+export default async function FundsRegisterPage() {
+  const [brokerAccounts, fundTransfers] = await Promise.all([listBrokerAccounts(), listFundTransfers()]);
+  const fundsPosition = await getFundsPositions(fundTransfers);
+  const names = new Map(brokerAccounts.map((a) => [a.id, `${a.ownerName} · ${a.clientCode}`]));
+  const accountName = (id: string): string => names.get(id) ?? id;
+
+  const positionRows: PositionRow[] = fundsPosition.map((p) => ({
+    ...p,
+    id: p.brokerAccountId,
+    // required = 0: this is the standing comparison, not a specific order.
+    message: checkFunds({ required: 0, recordedAvailable: p.recordedAvailable, brokerAvailable: p.brokerAvailable })
+      .messages[0],
+  }));
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="Wealth"
         title="Funds Register"
-        description="Report every deposit into, or withdrawal from, an Angel account with its date. Before each order the portal checks Angel's live funds; when Angel and this register disagree, you are asked to report the missing entry. Figures shown are illustrative mock data."
+        description="Report every deposit into, or withdrawal from, an Angel account with its date. Before each order the portal checks Angel's live funds; when Angel and this register disagree, you are asked to report the missing entry."
         actions={<Button variant="primary">Report a deposit or withdrawal</Button>}
       />
 
@@ -90,11 +90,11 @@ export default function FundsRegisterPage() {
         description="Our books against Angel's live available funds. Orders are blocked only when Angel itself lacks the funds."
         padded={false}
       >
-        <DataTable columns={positionColumns} rows={positionRows} />
+        <DataTable columns={positionColumns(accountName)} rows={positionRows} emptyMessage="No Angel accounts added yet." />
       </Card>
 
       <Card title="Reported deposits and withdrawals" padded={false}>
-        <DataTable columns={transferColumns} rows={fundTransfers} />
+        <DataTable columns={transferColumns(accountName)} rows={fundTransfers} emptyMessage="No deposits or withdrawals reported yet." />
       </Card>
     </div>
   );

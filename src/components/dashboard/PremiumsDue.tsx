@@ -1,10 +1,13 @@
 import { Badge } from "@/components/ui";
-import { premiumsDueSoon } from "@/data/mockInsurance";
+import type { InsurancePolicy } from "@/types";
 import { policyStatusTone, policyStatusLabel } from "@/lib/status";
 import { formatINR, formatDate } from "@/lib/format";
 
 /** Insurance premiums falling due within the dashboard window. */
-export function PremiumsDue() {
+export function PremiumsDue({ premiumsDueSoon }: { premiumsDueSoon: InsurancePolicy[] }) {
+  if (premiumsDueSoon.length === 0) {
+    return <p className="px-6 py-8 text-center text-sm text-muted">No premiums due in the next 45 days.</p>;
+  }
   return (
     <ul className="divide-y divide-line">
       {premiumsDueSoon.map((p) => (

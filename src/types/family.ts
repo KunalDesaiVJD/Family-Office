@@ -25,6 +25,10 @@ export type Relationship =
   | "daughter"
   | "father"
   | "mother"
+  | "daughter_in_law"
+  | "grandson"
+  | "granddaughter"
+  | "relative"
   | "huf"
   | "entity";
 

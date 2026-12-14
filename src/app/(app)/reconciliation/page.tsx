@@ -2,15 +2,12 @@ import type { Metadata } from "next";
 
 import { PageHeader } from "@/components/ui";
 import { ReconciliationClient } from "@/components/reconciliation/ReconciliationClient";
-import {
-  mockLastReconciliationAt,
-  mockReconciliationExceptions,
-  mockReconciliationRuns,
-} from "@/data/mockReconciliation";
+import { getReconciliation } from "@/server/data/portfolio";
 
 export const metadata: Metadata = { title: "Reconciliation Centre" };
 
-export default function ReconciliationPage() {
+export default async function ReconciliationPage() {
+  const { runs, exceptions, lastRunAt } = await getReconciliation();
   return (
     <div className="space-y-8">
       <PageHeader
@@ -20,9 +17,9 @@ export default function ReconciliationPage() {
       />
 
       <ReconciliationClient
-        exceptions={mockReconciliationExceptions}
-        runs={mockReconciliationRuns}
-        lastRunAt={mockLastReconciliationAt}
+        exceptions={exceptions}
+        runs={runs}
+        lastRunAt={lastRunAt}
       />
     </div>
   );

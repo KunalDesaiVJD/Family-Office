@@ -279,7 +279,7 @@ export function BrokerHubTabs(props: Props) {
             <Card title="Funds by Account" description="Available cash and margin by Angel account." padded={false}>
               <DataTable columns={fundsAccountCols} rows={accounts} rowKey="id" />
             </Card>
-            <Card title="Angel One RMS Snapshot" description="Aggregate risk / funds (mock).">
+            <Card title="Angel One RMS Snapshot" description="Available cash across Angel accounts from the last sync.">
               <div className="px-1">
                 <DefRow label="Available cash">{formatINR(funds.availableCash)}</DefRow>
                 <DefRow label="Net">{formatINR(funds.net)}</DefRow>

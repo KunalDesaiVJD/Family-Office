@@ -1,8 +1,7 @@
 import type { Metadata } from "next";
-import { PageHeader, MetricCard, ModuleCard, Card, Badge, Button } from "@/components/ui";
+import { PageHeader, MetricCard, Card, Button } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import {
-  NetWorthChart,
   AllocationPanel,
   BrokerOverview,
   ExceptionsPreview,
@@ -10,22 +9,18 @@ import {
   PremiumsDue,
   DocumentsPreview,
 } from "@/components/dashboard";
-import { dashboardMetrics, moduleReadiness } from "@/data/mockDashboard";
 import {
   formatCompactINR,
   formatINR,
-  formatSignedCompactINR,
-  formatPercent,
   formatDate,
   formatDateTime,
 } from "@/lib/format";
 import { getConnectorHealth } from "@/lib/brokerStatus";
 import { ConnectorStatusBanner } from "@/components/broker/ConnectorStatusBanner";
-import { angelLastSyncedAt } from "@/data/mockAngel";
 import { ROUTES } from "@/config/routes";
-import { mockLedger } from "@/data/mockPortfolio";
-import { mockImportBatches } from "@/data/mockTrades";
-import { mockLastReconciliationAt, mockReconciliationExceptions } from "@/data/mockReconciliation";
+import { isDatabaseConfigured } from "@/server/db";
+import { getDashboardData } from "@/server/data/dashboard";
+import { getPortfolioData, getReconciliation, listImportBatches } from "@/server/data/portfolio";
 
 const importStatusLabel: Record<string, string> = {
   uploaded: "Uploaded",
@@ -39,8 +34,6 @@ const importStatusLabel: Record<string, string> = {
 };
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-const m = dashboardMetrics;
 
 function SectionHeading({
   title,
@@ -57,21 +50,31 @@ function SectionHeading({
   );
 }
 
-export default function DashboardPage() {
-  const up = m.todaysMovement.amount >= 0;
-  const health = getConnectorHealth();
+export default async function DashboardPage() {
+  const [d, { ledger }, recon, batches] = await Promise.all([
+    getDashboardData(),
+    getPortfolioData(),
+    getReconciliation(),
+    listImportBatches(),
+  ]);
+  const m = d.metrics;
+  const health = getConnectorHealth({
+    databaseConnected: isDatabaseConfigured(),
+    accountCount: d.brokerAccounts.length,
+    lastSyncedAt: d.lastSyncedAt,
+  });
 
   // Investment-ledger figures computed from the internal FIFO engine.
-  const ledgerEquity = mockLedger.accountHoldings.reduce(
+  const ledgerEquity = ledger.accountHoldings.reduce(
     (sum, h) => sum + (h.marketValue ?? h.investedValue),
     0,
   );
-  const realisedGain = mockLedger.realisedGain.realisedGain;
-  const unrealisedGain = mockLedger.unrealisedGain.total;
-  const openReconExceptions = mockReconciliationExceptions.filter(
+  const realisedGain = ledger.realisedGain.realisedGain;
+  const unrealisedGain = ledger.unrealisedGain.total;
+  const openReconExceptions = recon.exceptions.filter(
     (e) => e.status !== "Resolved" && e.status !== "Ignored",
   ).length;
-  const lastImport = [...mockImportBatches].sort((a, b) =>
+  const lastImport = [...batches].sort((a, b) =>
     b.uploadedAt.localeCompare(a.uploadedAt),
   )[0];
 
@@ -80,7 +83,7 @@ export default function DashboardPage() {
       <PageHeader
         eyebrow="V J Desai Family · Command Centre"
         title="Consolidated Dashboard"
-        description="A single, institution-grade view of the family's wealth across brokers, funds, Tally, insurance and operations. Figures shown are illustrative mock data."
+        description="A single, institution-grade view of the family's wealth across brokers, funds, Tally, insurance and operations."
         actions={
           <>
             <Button variant="outline" size="md" leftIcon={<Icon name="download" size={16} />}>
@@ -106,31 +109,20 @@ export default function DashboardPage() {
               <p className="mt-2 text-4xl font-semibold tracking-tight text-ink">
                 {formatCompactINR(m.consolidatedNetWorth)}
               </p>
-              <div className="mt-3 flex flex-wrap items-center gap-2">
-                <Badge tone={up ? "success" : "danger"} dot>
-                  {formatSignedCompactINR(m.todaysMovement.amount)} today
-                </Badge>
-                <span className={`text-sm font-medium ${up ? "text-emerald-600" : "text-red-600"}`}>
-                  {formatPercent(m.todaysMovement.percent)}
-                </span>
-                <span className="text-sm text-muted">vs. previous close</span>
-              </div>
+              <p className="mt-3 text-sm text-muted">Listed equity plus broker cash across {d.brokerAccounts.length} broker accounts.</p>
             </div>
             <div className="rounded-lg bg-slate-50 px-4 py-3 text-right">
               <p className="text-xs text-muted">Full amount</p>
               <p className="mt-1 text-sm font-medium text-ink tabular-nums">
                 {formatINR(m.consolidatedNetWorth)}
               </p>
-              <p className="mt-2 text-xs text-muted">As of 13 Jul 2026, 09:42 IST</p>
+              <p className="mt-2 text-xs text-muted">{d.lastSyncedAt ? `As of ${formatDateTime(d.lastSyncedAt)}` : "No sync recorded yet"}</p>
             </div>
-          </div>
-          <div className="mt-4 border-t border-line pt-4">
-            <NetWorthChart />
           </div>
         </Card>
 
         <Card title="Asset Allocation" description="By asset class">
-          <AllocationPanel />
+          <AllocationPanel allocation={d.allocation} />
         </Card>
       </div>
 
@@ -146,8 +138,7 @@ export default function DashboardPage() {
             href="/broker-hub"
             label="Total Listed Equity"
             value={formatCompactINR(m.totalListedEquity)}
-            delta={{ value: "1.24%", direction: "up" }}
-            sublabel="6 broker accounts"
+            sublabel={`${d.brokerAccounts.length} broker accounts`}
             icon={<Icon name="broker" size={18} />}
           />
           <MetricCard
@@ -173,7 +164,7 @@ export default function DashboardPage() {
             href="/insurance-vault"
             label="Insurance Cover"
             value={formatCompactINR(m.insuranceCover)}
-            sublabel="7 active policies"
+            sublabel={`${m.activePolicyCount} active policies`}
             icon={<Icon name="insurance" size={18} />}
           />
         </div>
@@ -183,7 +174,7 @@ export default function DashboardPage() {
       <section>
         <SectionHeading
           title="Investment Ledger"
-          description="Computed live from the internal FIFO engine over imported and mock trades."
+          description="Computed live from the internal FIFO engine over stored trades."
         />
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
           <MetricCard
@@ -206,7 +197,7 @@ export default function DashboardPage() {
             label="Unrealised Gain"
             value={formatCompactINR(unrealisedGain)}
             tone={unrealisedGain >= 0 ? "positive" : "negative"}
-            sublabel={`${mockLedger.unrealisedGain.pricedCount} priced · ${mockLedger.unrealisedGain.pendingCount} pending`}
+            sublabel={`${ledger.unrealisedGain.pricedCount} priced · ${ledger.unrealisedGain.pendingCount} pending`}
             icon={<Icon name="sparkle" size={18} />}
           />
           <MetricCard
@@ -220,14 +211,14 @@ export default function DashboardPage() {
           <MetricCard
             href={ROUTES.taxImports}
             label="Last Trade Import"
-            value={importStatusLabel[lastImport.status] ?? lastImport.status}
-            sublabel={formatDate(lastImport.uploadedAt)}
+            value={lastImport ? importStatusLabel[lastImport.status] ?? lastImport.status : "None yet"}
+            sublabel={lastImport ? formatDate(lastImport.uploadedAt) : "Angel report import"}
             icon={<Icon name="download" size={18} />}
           />
           <MetricCard
             href={ROUTES.reconciliation}
             label="Last Reconciliation"
-            value={formatDate(mockLastReconciliationAt)}
+            value={recon.lastRunAt ? formatDate(recon.lastRunAt) : "Not run"}
             sublabel="Investment recon run"
             icon={<Icon name="sync" size={18} />}
           />
@@ -244,9 +235,8 @@ export default function DashboardPage() {
           <MetricCard
             label="Operational Exceptions"
             value={String(m.openExceptions)}
-            tone="warning"
-            sublabel="Across brokers, funds & Tally"
-            delta={{ value: "2 high severity", direction: "down" }}
+            tone={m.openExceptions > 0 ? "warning" : "default"}
+            sublabel={`${m.highSeverityExceptions} high severity`}
             icon={<Icon name="alert" size={18} />}
           />
           <MetricCard
@@ -264,35 +254,11 @@ export default function DashboardPage() {
             icon={<Icon name="insurance" size={18} />}
           />
           <MetricCard
-            label="Today's Movement"
-            value={formatSignedCompactINR(m.todaysMovement.amount)}
-            tone="positive"
-            sublabel={`${formatPercent(m.todaysMovement.percent)} vs. previous close`}
-            delta={{ value: formatPercent(m.todaysMovement.percent), direction: up ? "up" : "down" }}
-            icon={<Icon name="funds" size={18} />}
+            label="Documents"
+            value={String(d.documentCount)}
+            sublabel="In the Document Vault"
+            icon={<Icon name="documents" size={18} />}
           />
-        </div>
-      </section>
-
-      {/* Module readiness */}
-      <section>
-        <SectionHeading
-          title="Module Readiness"
-          description="Operational status and build completeness of each Family Wealth OS module."
-        />
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {moduleReadiness.map((mod) => (
-            <ModuleCard
-              key={mod.key}
-              title={mod.title}
-              description={mod.description}
-              status={mod.status}
-              href={mod.href}
-              meta={mod.meta}
-              icon={mod.icon}
-              progress={mod.progress}
-            />
-          ))}
         </div>
       </section>
 
@@ -305,7 +271,7 @@ export default function DashboardPage() {
         <div className="grid gap-6 lg:grid-cols-2">
           <Card
             title="Broker Account Overview"
-            description={`Equity value and connection health · Last synced ${formatDateTime(angelLastSyncedAt)}`}
+            description={`Equity value and connection health · Last synced ${d.lastSyncedAt ? formatDateTime(d.lastSyncedAt) : "never"}`}
             action={
               <Button variant="ghost" size="sm" href="/broker-hub">
                 Open Broker Hub
@@ -313,7 +279,7 @@ export default function DashboardPage() {
             }
             padded={false}
           >
-            <BrokerOverview />
+            <BrokerOverview brokerAccounts={d.brokerAccounts} />
           </Card>
 
           <Card
@@ -326,7 +292,7 @@ export default function DashboardPage() {
             }
             padded={false}
           >
-            <ExceptionsPreview />
+            <ExceptionsPreview exceptions={d.exceptions} />
           </Card>
 
           <Card
@@ -339,7 +305,7 @@ export default function DashboardPage() {
             }
             padded={false}
           >
-            <TallyStatus />
+            <TallyStatus tallyCompanies={d.tallyCompanies} />
           </Card>
 
           <Card
@@ -352,7 +318,7 @@ export default function DashboardPage() {
             }
             padded={false}
           >
-            <PremiumsDue />
+            <PremiumsDue premiumsDueSoon={d.premiumsDueSoon} />
           </Card>
 
           <Card
@@ -366,7 +332,7 @@ export default function DashboardPage() {
             padded={false}
             className="lg:col-span-2"
           >
-            <DocumentsPreview />
+            <DocumentsPreview vaultDocuments={d.documents} />
           </Card>
         </div>
       </section>
