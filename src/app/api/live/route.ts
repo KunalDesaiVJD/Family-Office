@@ -30,7 +30,7 @@ export async function GET(request: Request): Promise<Response> {
       const unsubscribe = getLiveBus().subscribe((m: LiveMessage) => {
         // "*" = the listener (re)connected: tell screens to catch up.
         if (m.tenantId !== tenantId && m.tenantId !== "*") return;
-        send(`data: ${JSON.stringify({ topic: m.topic, ids: m.ids, at: m.at })}\n\n`);
+        send(`data: ${JSON.stringify({ topic: m.topic, ids: m.ids, q: m.q, at: m.at })}\n\n`);
       });
       const beat = setInterval(() => send(`: ping\n\n`), HEARTBEAT_MS);
       cleanup = () => {

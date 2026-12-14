@@ -6,6 +6,7 @@ import { findInstruments } from "@/app/(app)/broker-hub/trade/actions";
 import type { WatchItemView } from "@/server/data/market";
 import type { InstrumentOption } from "@/server/data/trading";
 import { pct, price, signed, tone } from "./format";
+import { FlashPrice } from "./FlashPrice";
 
 interface Props {
   items: WatchItemView[];
@@ -91,7 +92,7 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
                   <div className="text-xs text-muted">{w.exchange}</div>
                 </div>
                 <div className="text-right tabular-nums group-hover:invisible">
-                  <div className={`text-sm font-semibold ${tone(w.change)}`}>{price(w.ltp)}</div>
+                  <div className={`text-sm font-semibold ${tone(w.change)}`}><FlashPrice value={w.ltp} /></div>
                   <div className="text-xs text-muted">
                     {signed(w.change)} ({pct(w.changePct)})
                   </div>

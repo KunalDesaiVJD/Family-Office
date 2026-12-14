@@ -94,6 +94,42 @@ export function validateTicket(t: TicketInput): string[] {
   return errors;
 }
 
+/** Trading hours by exchange, India time, minutes since midnight. */
+const SESSION_MINUTES: Record<string, [number, number]> = {
+  NSE: [9 * 60, 15 * 60 + 30],
+  BSE: [9 * 60, 15 * 60 + 30],
+  NFO: [9 * 60 + 15, 15 * 60 + 30],
+  BFO: [9 * 60 + 15, 15 * 60 + 30],
+  CDS: [9 * 60, 17 * 60],
+  MCX: [9 * 60, 23 * 60 + 55],
+};
+
+const fmtMinutes = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+
+/**
+ * Why an exchange is closed right now, or null when it is open. Exchange
+ * holidays are not known here; Angel's own rejection covers those.
+ */
+export function marketClosedReason(exchange: string, now = Date.now()): string | null {
+  const session = SESSION_MINUTES[exchange.toUpperCase()];
+  if (!session) return null;
+  const ist = new Date(now + 330 * 60_000);
+  const day = ist.getUTCDay();
+  const minutes = ist.getUTCHours() * 60 + ist.getUTCMinutes();
+  const hours = `${fmtMinutes(session[0])} to ${fmtMinutes(session[1])}`;
+  if (day === 0 || day === 6) return `${exchange} is closed on weekends. Orders can be placed on weekdays, ${hours} India time.`;
+  if (minutes < session[0] || minutes >= session[1]) return `${exchange} is closed now. Orders can be placed ${hours} India time.`;
+  return null;
+}
+
+/** A limit price outside today's circuit limits is rejected by the exchange. */
+export function priceBandProblem(price: number, lower: number, upper: number): string | null {
+  if (!(lower > 0) || !(upper > 0) || !(price > 0)) return null;
+  if (price > upper) return `Price ${price} is above today's upper circuit of ${upper}. The exchange would reject it.`;
+  if (price < lower) return `Price ${price} is below today's lower circuit of ${lower}. The exchange would reject it.`;
+  return null;
+}
+
 /** Angel's scrip master gives tick size in paise ("5.000000" = Rs 0.05). */
 export function tickSizeInRupees(rawPaise: number): number {
   if (!Number.isFinite(rawPaise) || rawPaise <= 0) return 0.05;
