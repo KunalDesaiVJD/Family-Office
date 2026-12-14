@@ -23,9 +23,12 @@ export default async function BrokerHubPage() {
       <PageHeader
         eyebrow="V J Desai Family · Wealth"
         title="Broker Hub"
-        description="Multi-account Angel One view — per-account holdings, funds, orders, trades, positions and ledger for every family member. Read-only — trading is disabled."
+        description="Every family Angel One account: holdings, funds, orders, trades and positions, synced by the office PC. Place orders from Trade."
         actions={
           <div className="flex flex-wrap gap-2">
+            <Button href={ROUTES.brokerTrade} leftIcon={<Icon name="broker" size={16} />}>
+              Trade
+            </Button>
             <Button variant="outline" href={ROUTES.taxImports} leftIcon={<Icon name="download" size={16} />}>
               Trade Import
             </Button>

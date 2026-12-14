@@ -47,9 +47,26 @@ Then, in Vercel, open the project for familyoffice-ten.vercel.app, go to
 Open https://familyoffice-ten.vercel.app/login, sign in, and scan the QR code
 with your authenticator app to set up 2FA.
 
+## Angel accounts
+
+For each family Angel account, run this once and type (or paste) the client
+code, SmartAPI key, MPIN and TOTP seed from your own files. They are encrypted
+and only this PC can open them:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\angel-vault.ps1"
+```
+
+`-Action list` shows the linked accounts and their last sync; `-Action remove`
+takes one out. The Angel engine logs in within a minute and the account's
+funds and holdings appear in Broker Hub.
+
+Trading: open Broker Hub > Trade. Live trading starts **off**; switch it on
+there when you are ready. Orders go to Angel only from this PC.
+
 ## After a restart
 
-Nothing to do. PostgreSQL, the portal and Tailscale start on their own. To
+Nothing to do. PostgreSQL, the portal, the Angel engine and Tailscale start on their own. To
 check everything, run `deploy\windows\check.ps1`.
 
 ## Updating
@@ -68,12 +85,10 @@ drive in a safe. To restore:
 pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\restore.ps1" -BackupFile "F:\Family Office\backups\fwos-db-20261215-0100.dump.enc"
 ```
 
-## Admin password or lost 2FA
+## Admin login, password reset or lost 2FA
 
 ```powershell
-cd "F:\Family Office\app"; $env:Path = "F:\Family Office\runtime\node;$env:Path"
-$env:DATABASE_URL = Get-Content "F:\Family Office\secrets\database_url" -Raw
-npm run admin:create
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\create-admin.ps1"
 ```
 
 Enter the same email to reset the password; 2FA is set up again at the next sign-in.

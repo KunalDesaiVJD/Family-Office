@@ -7,10 +7,10 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `app\` | The program code (a git copy of the repository). | `update.ps1` only |
 | `runtime\node\`, `runtime\postgresql\` | Node.js and PostgreSQL programs. | `install.ps1` only |
 | `data\postgresql\` | The database files. Never edit or copy these by hand; use backups. | PostgreSQL |
-| `secrets\` | Database password, 2FA key, Vercel link key, backup key. Administrators only. | `install.ps1` only |
+| `secrets\` | Database password, 2FA key, Vercel link key, backup key, and the encrypted Angel vault (`angel-vault.json`, `angel-vault-master.key`). Administrators only. | `install.ps1`, `angel-vault.ps1` |
 | `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
 | `backups\` | Encrypted nightly database backups (30 days kept). | `backup.ps1` |
-| `logs\` | Portal and backup logs. | the scripts |
+| `logs\` | Portal, Angel engine and backup logs. | the scripts |
 | `temp\` | Scratch files while a script runs. Emptied when the work is over. | the scripts |
 | `Credentials\` | Your own Angel API files. The scripts never read or change it. | you |
 
@@ -26,4 +26,5 @@ dates written as `yyyymmdd` or `yyyymmdd-hhmm` (24-hour, India time):
 | Database backup | `fwos-db-yyyymmdd-hhmm.dump.enc` | `fwos-db-20261215-0100.dump.enc` |
 | Backup log | `fwos-backup-yyyymmdd-hhmm.log` | `fwos-backup-20261215-0100.log` |
 | Portal log | `fwos-portal-yyyymmdd.log` | `fwos-portal-20261215.log` |
+| Angel engine log | `fwos-engine-yyyymmdd.log` | `fwos-engine-20261215.log` |
 | Restore scratch | `fwos-restore-yyyymmdd-hhmm.dump` (in `temp\`, deleted after) | |

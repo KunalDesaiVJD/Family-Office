@@ -1,0 +1,88 @@
+// Family Wealth OS Angel engine. Runs only on the office PC (Task Scheduler,
+// "Family Wealth OS Angel Engine"), so every Angel call leaves from the
+// office's static IP. The portal never calls Angel; it reads what this engine
+// writes to the database and queues orders for it.
+//
+// Schedule (India time):
+//   every second   send approved orders, and cancellations
+//   every 3 sec    track open orders until executed, rejected or cancelled
+//   every 5 min    sync funds, holdings, positions and fills (08:45 to 23:45)
+//   hourly         the same sync outside those hours
+//   daily          refresh the instrument list
+//   23:50          log out of Angel (sessions end at midnight anyway)
+import { PrismaClient } from "@prisma/client";
+import { AccountSessions, istMinutes } from "./accounts";
+import { loadConfig, log } from "./config";
+import { instrumentsFresh, refreshInstruments } from "./instruments";
+import { OrderWorker } from "./orders";
+import { syncAccount } from "./sync";
+
+const db = new PrismaClient();
+const config = loadConfig();
+const sessions = new AccountSessions(db, config);
+const worker = new OrderWorker(db, sessions, config);
+
+/** Run a job on an interval, never overlapping itself. */
+function every(ms: number, name: string, job: () => Promise<void>): void {
+  let running = false;
+  const tick = async () => {
+    if (running) return;
+    running = true;
+    try {
+      await job();
+    } catch (error) {
+      log(`${name} failed: ${error instanceof Error ? error.message : error}`);
+    } finally {
+      running = false;
+    }
+  };
+  void tick();
+  setInterval(tick, ms);
+}
+
+let lastSync = 0;
+let loggedOutToday = false;
+
+async function syncJob(): Promise<void> {
+  const minutes = istMinutes();
+  const active = minutes >= 8 * 60 + 45 && minutes <= 23 * 60 + 45;
+  if (minutes >= 23 * 60 + 50) {
+    if (!loggedOutToday) {
+      await sessions.logoutAll();
+      loggedOutToday = true;
+      log("Logged out of Angel for the night");
+    }
+    return;
+  }
+  loggedOutToday = false;
+  const gap = active ? 5 * 60_000 : 60 * 60_000;
+  if (Date.now() - lastSync < gap) return;
+  lastSync = Date.now();
+  for (const account of await sessions.linkedAccounts()) {
+    await syncAccount(db, sessions, account);
+  }
+}
+
+async function instrumentJob(): Promise<void> {
+  if (!(await instrumentsFresh(db))) await refreshInstruments(db);
+}
+
+async function main(): Promise<void> {
+  log(`Angel engine starting. Static IP ${config.staticIp}, local ${config.localIp}`);
+  await db.$queryRaw`SELECT 1`;
+  every(60 * 60_000, "Instrument refresh", instrumentJob);
+  every(60_000, "Sync", syncJob);
+  every(1_000, "Order sending", async () => {
+    await worker.sendQueued();
+    await worker.sendCancels();
+  });
+  every(3_000, "Order tracking", () => worker.trackOpen());
+}
+
+process.on("SIGINT", () => void sessions.logoutAll().finally(() => process.exit(0)));
+process.on("SIGTERM", () => void sessions.logoutAll().finally(() => process.exit(0)));
+
+main().catch((error) => {
+  log(`Angel engine stopped: ${error instanceof Error ? error.message : error}`);
+  process.exit(1);
+});

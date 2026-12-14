@@ -46,8 +46,8 @@ const EMPTY: BrokerHubData = {
 /**
  * Broker Hub data for every Angel account of the tenant. Balances and holdings
  * are written by the office-server sync (the only machine that calls Angel);
- * this reads what it last stored. Positions, broker ledger and sync logs are
- * not stored yet and show as empty.
+ * this reads what it last stored. The broker ledger and sync logs are not
+ * stored yet and show as empty.
  */
 export function getBrokerHubData(): Promise<BrokerHubData> {
   return withTenant(EMPTY, async (tenantId) => {
@@ -77,9 +77,10 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         })
       : [];
 
-    const [orders, trades] = await Promise.all([
+    const [orders, trades, positions] = await Promise.all([
       db.order.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { createdAt: "desc" }, take: 200 }),
       db.trade.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { tradedAt: "desc" }, take: 200 }),
+      db.positionSnapshot.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { symbol: "asc" } }),
     ]);
 
     const holdings: AngelHolding[] = snapshots.map((h) => ({
@@ -115,7 +116,7 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
           holdingsValue: value,
           dayChangePct: value ? weighted / value : 0,
           availableCash: num(a.cashBalance),
-          net: num(a.cashBalance),
+          net: num(a.netMargin) || num(a.cashBalance),
           utilised: 0,
         },
       };
@@ -150,7 +151,15 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         value: num(t.value),
         time: iso(t.tradedAt),
       })),
-      positions: [],
+      positions: positions.map((p) => ({
+        account: label.get(p.brokerAccountId) ?? p.brokerAccountId,
+        symbol: p.symbol,
+        product: p.productType,
+        netQty: num(p.netQty),
+        avgPrice: num(p.avgPrice),
+        ltp: num(p.ltp),
+        pnl: num(p.pnl),
+      })),
       ledger: [],
       syncRun: {
         startedAt: lastSyncedAt,

@@ -22,6 +22,7 @@ $script:ServerDir   = Join-Path $AppDir '.next\standalone'   # built portal
 
 $script:PgService   = 'FamilyWealthOS-Postgres'
 $script:PortalTask  = 'Family Wealth OS Portal'
+$script:EngineTask  = 'Family Wealth OS Angel Engine'
 $script:PortalPort  = 3000
 $script:DbName      = 'family_wealth_os'
 $script:DbUser      = 'fwos'
@@ -116,10 +117,20 @@ function Build-Portal {
     }
 }
 
-# Stop the portal task and its Node.js process (the task's child may outlive it).
-function Stop-Portal {
-    Stop-ScheduledTask -TaskName $PortalTask -ErrorAction SilentlyContinue
+# Stop a task and its Node.js process (the task's child may outlive it).
+function Stop-NodeTask([string]$TaskName, [string]$CommandMatch) {
+    Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
-        Where-Object { $_.CommandLine -like '*server.js*' -and $_.ExecutablePath -like "$NodeDir*" } |
+        Where-Object { $_.CommandLine -like $CommandMatch -and $_.ExecutablePath -like "$NodeDir*" } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+}
+function Stop-Portal { Stop-NodeTask $PortalTask '*server.js*' }
+function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
+
+# Register a task that starts at boot as SYSTEM and restarts if it stops.
+function Register-BootTask([string]$TaskName, [string]$Script) {
+    $action   = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\$Script`""
+    $trigger  = New-ScheduledTaskTrigger -AtStartup
+    $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
+    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 }

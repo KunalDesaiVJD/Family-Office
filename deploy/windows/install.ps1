@@ -116,25 +116,23 @@ Remove-Item Env:PGPASSWORD
 Write-Ok "Database $DbName ready on 127.0.0.1:5432 (this PC only)."
 
 Write-Step 'Building the portal and applying the database schema (takes a few minutes)'
-Stop-Portal
+Stop-Portal; Stop-Engine
 Build-Portal
 
 $adminFlag = Join-Path $ConfigDir 'admin-created.flag'
 if (-not (Test-Path $adminFlag)) {
-    Write-Step 'Portal sign-in'
-    Write-Warn2 'Create your Family Admin login now (email, name, password). 2FA is set up at first sign-in.'
-    Invoke-InApp 'npm.cmd' @('run', 'admin:create')
-    Set-Content -Path $adminFlag -Value (Get-Date -Format o)
+    try { & "$PSScriptRoot\create-admin.ps1" }
+    catch { Write-Warn2 "Admin login not created yet. The rest of the setup continues; afterwards run: deploy\windows\create-admin.ps1" }
 }
 
-Write-Step 'Starting the portal at every boot'
-$action   = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\run-portal.ps1`""
-$trigger  = New-ScheduledTaskTrigger -AtStartup
-$settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
-Register-ScheduledTask -TaskName $PortalTask -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
-Stop-Portal
+Write-Step 'Starting the portal and the Angel engine at every boot'
+Register-BootTask $PortalTask 'run-portal.ps1'
+Register-BootTask $EngineTask 'run-engine.ps1'
+Stop-Portal; Stop-Engine
 Start-ScheduledTask -TaskName $PortalTask
+Start-ScheduledTask -TaskName $EngineTask
 Write-Ok "Portal running on 127.0.0.1:$PortalPort (not reachable from the network directly)."
+Write-Ok 'Angel engine running. Add each Angel account with angel-vault.ps1 (see SETUP-WINDOWS.md).'
 
 Write-Step 'Tailscale Funnel: the secure link from the Vercel site to this PC'
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
