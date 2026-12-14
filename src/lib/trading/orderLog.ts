@@ -1,5 +1,6 @@
 import type { OrderEventSource, OrderStatus, Prisma, PrismaClient } from "@prisma/client";
 import { appendAudit } from "../auditChain";
+import { notifyLive } from "../../../apps/api/src/live/notify";
 
 /**
  * Change an order's status and write the append-only order event and the
@@ -44,6 +45,7 @@ export async function recordStatusChange(
       entity: `Order · ${order.symbol} · ${order.id}`,
       detail: typeof data.statusReason === "string" ? data.statusReason : undefined,
     });
+    await notifyLive(db, order.tenantId, "orders", [order.id]);
   }
   return moved;
 }
