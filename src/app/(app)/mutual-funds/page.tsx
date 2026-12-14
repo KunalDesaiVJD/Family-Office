@@ -16,8 +16,10 @@ import {
   formatPercent,
   formatNumber,
 } from "@/lib/format";
-import { mutualFundFolios } from "@/data/mockMutualFunds";
 import type { MutualFundFolio } from "@/types/portfolio";
+
+// Archived module: no folio data is read while the feature flag is off.
+const mutualFundFolios: MutualFundFolio[] = [];
 
 export const metadata: Metadata = { title: "Mutual Funds" };
 
@@ -97,9 +99,9 @@ const columns: DataTableColumn<MutualFundFolio>[] = [
   },
 ];
 
-export default function MutualFundsPage() {
+export default async function MutualFundsPage() {
   // Archived module: 404 unless the mutualFunds flag is re-enabled.
-  requireFeature("mutualFunds");
+  await requireFeature("mutualFunds");
   const folios = mutualFundFolios;
 
   const folioCount = folios.length;

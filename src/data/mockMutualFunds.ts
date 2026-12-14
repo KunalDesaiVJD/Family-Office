@@ -1,5 +1,6 @@
 import type { MutualFundFolio } from "@/types/portfolio";
-import { TENANT_ID } from "./tenant";
+// Dormant: Mutual Funds is archived. Kept so the module can return; no screen reads it.
+const TENANT_ID = "tnt_vjdesai";
 
 // Folios are transacted through the family's SMC Global Securities platform.
 const SMC = "SMC Global Securities";

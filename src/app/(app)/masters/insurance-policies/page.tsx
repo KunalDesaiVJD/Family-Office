@@ -6,7 +6,7 @@ import {
   type MasterDetailField,
   type MasterBadgeSpec,
 } from "@/components/master/MasterDataManager";
-import { insurancePolicies } from "@/data/mockInsurance";
+import { listInsurancePolicies } from "@/server/data/insurance";
 
 export const metadata: Metadata = { title: "Insurance Policies" };
 
@@ -27,74 +27,75 @@ const statusBadge: Record<string, MasterBadgeSpec> = {
   matured: { tone: "neutral", label: "Matured" },
 };
 
-const rows = insurancePolicies.map((p) => ({
-  id: p.id,
-  tenantId: p.tenantId,
-  insuredName: p.insuredName,
-  insurer: p.insurer,
-  policyNo: p.policyNo,
-  type: p.type,
-  sumAssured: p.sumAssured,
-  annualPremium: p.annualPremium,
-  premiumDueDate: p.premiumDueDate,
-  status: p.status,
-  nominee: p.nominee,
-}));
+export default async function InsurancePoliciesMasterPage() {
+  const insurancePolicies = await listInsurancePolicies();
+  const rows = insurancePolicies.map((p) => ({
+    id: p.id,
+    tenantId: p.tenantId,
+    insuredName: p.insuredName,
+    insurer: p.insurer,
+    policyNo: p.policyNo,
+    type: p.type,
+    sumAssured: p.sumAssured,
+    annualPremium: p.annualPremium,
+    premiumDueDate: p.premiumDueDate,
+    status: p.status,
+    nominee: p.nominee,
+  }));
 
-const columns: MasterColumn[] = [
-  { key: "insuredName", header: "Insured", type: "strong" },
-  { key: "insurer", header: "Insurer", type: "muted" },
-  { key: "type", header: "Type", type: "badge", badgeMap: typeBadge },
-  { key: "policyNo", header: "Policy No.", type: "mono" },
-  {
-    key: "sumAssured",
-    header: "Sum Assured",
-    type: "compactCurrency",
-    align: "right",
-  },
-  { key: "premiumDueDate", header: "Premium Due", type: "date" },
-  { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
-];
+  const columns: MasterColumn[] = [
+    { key: "insuredName", header: "Insured", type: "strong" },
+    { key: "insurer", header: "Insurer", type: "muted" },
+    { key: "type", header: "Type", type: "badge", badgeMap: typeBadge },
+    { key: "policyNo", header: "Policy No.", type: "mono" },
+    {
+      key: "sumAssured",
+      header: "Sum Assured",
+      type: "compactCurrency",
+      align: "right",
+    },
+    { key: "premiumDueDate", header: "Premium Due", type: "date" },
+    { key: "status", header: "Status", type: "badge", badgeMap: statusBadge },
+  ];
 
-const filters: MasterFilter[] = [
-  {
-    key: "type",
-    label: "Type",
-    options: [
-      { value: "term", label: "Term" },
-      { value: "health", label: "Health" },
-      { value: "endowment", label: "Endowment" },
-      { value: "ulip", label: "ULIP" },
-      { value: "motor", label: "Motor" },
-      { value: "travel", label: "Travel" },
-      { value: "general", label: "General" },
-    ],
-  },
-  {
-    key: "status",
-    label: "Status",
-    options: [
-      { value: "active", label: "Active" },
-      { value: "grace", label: "Grace" },
-      { value: "lapsed", label: "Lapsed" },
-      { value: "matured", label: "Matured" },
-    ],
-  },
-];
+  const filters: MasterFilter[] = [
+    {
+      key: "type",
+      label: "Type",
+      options: [
+        { value: "term", label: "Term" },
+        { value: "health", label: "Health" },
+        { value: "endowment", label: "Endowment" },
+        { value: "ulip", label: "ULIP" },
+        { value: "motor", label: "Motor" },
+        { value: "travel", label: "Travel" },
+        { value: "general", label: "General" },
+      ],
+    },
+    {
+      key: "status",
+      label: "Status",
+      options: [
+        { value: "active", label: "Active" },
+        { value: "grace", label: "Grace" },
+        { value: "lapsed", label: "Lapsed" },
+        { value: "matured", label: "Matured" },
+      ],
+    },
+  ];
 
-const detailFields: MasterDetailField[] = [
-  { key: "insuredName", label: "Insured", type: "strong" },
-  { key: "insurer", label: "Insurer", type: "muted" },
-  { key: "type", label: "Type", type: "badge", badgeMap: typeBadge },
-  { key: "policyNo", label: "Policy No.", type: "mono" },
-  { key: "sumAssured", label: "Sum Assured", type: "compactCurrency" },
-  { key: "annualPremium", label: "Annual Premium", type: "currency" },
-  { key: "premiumDueDate", label: "Premium Due", type: "date" },
-  { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
-  { key: "nominee", label: "Nominee", type: "text" },
-];
+  const detailFields: MasterDetailField[] = [
+    { key: "insuredName", label: "Insured", type: "strong" },
+    { key: "insurer", label: "Insurer", type: "muted" },
+    { key: "type", label: "Type", type: "badge", badgeMap: typeBadge },
+    { key: "policyNo", label: "Policy No.", type: "mono" },
+    { key: "sumAssured", label: "Sum Assured", type: "compactCurrency" },
+    { key: "annualPremium", label: "Annual Premium", type: "currency" },
+    { key: "premiumDueDate", label: "Premium Due", type: "date" },
+    { key: "status", label: "Status", type: "badge", badgeMap: statusBadge },
+    { key: "nominee", label: "Nominee", type: "text" },
+  ];
 
-export default function InsurancePoliciesMasterPage() {
   return (
     <MasterDataManager
       eyebrow="V J Desai Family · Master Data"

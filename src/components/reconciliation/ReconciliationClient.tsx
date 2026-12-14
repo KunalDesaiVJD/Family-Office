@@ -175,7 +175,7 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
       {/* Run panel */}
       <Card
         title="Reconciliation Runs"
-        description="Runs execute against mock broker data in this version. Live Angel data connects later."
+        description="Holdings are reconciled on every visit: Angel's last synced holdings against the internal FIFO ledger."
         action={<span className="text-xs text-muted">Last run {formatDateTime(lastRunAt)}</span>}
       >
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
@@ -187,7 +187,7 @@ export function ReconciliationClient({ exceptions, runs, lastRunAt }: Props) {
               </div>
               <p className="mt-2 text-2xl font-semibold tabular-nums text-ink">{run.exceptionCount}</p>
               <p className="text-xs text-muted">exception(s)</p>
-              <Button variant="outline" size="sm" className="mt-3 w-full" disabled>Re-run (mock)</Button>
+              <Button variant="outline" size="sm" className="mt-3 w-full" disabled>Re-run</Button>
             </div>
           ))}
         </div>

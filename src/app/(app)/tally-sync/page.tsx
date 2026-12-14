@@ -9,7 +9,7 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { tallyCompanies, reconciliationExceptions } from "@/data/mockTally";
+import { listOpenExceptions, listTallyCompanies } from "@/server/data/tally";
 import type { ReconciliationException, TallyCompany } from "@/types/tally";
 import {
   syncStateTone,
@@ -131,7 +131,11 @@ const exceptionColumns: DataTableColumn<ReconciliationException>[] = [
   },
 ];
 
-export default function TallySyncPage() {
+export default async function TallySyncPage() {
+  const [tallyCompanies, reconciliationExceptions] = await Promise.all([
+    listTallyCompanies(),
+    listOpenExceptions("Tally"),
+  ]);
   const companyCount = tallyCompanies.length;
   const syncedCount = tallyCompanies.filter(
     (c) => c.syncState === "synced",
@@ -202,7 +206,7 @@ export default function TallySyncPage() {
         description="Sync status and closing balances for each entity's books of account."
         padded={false}
       >
-        <DataTable columns={companyColumns} rows={tallyCompanies} />
+        <DataTable columns={companyColumns} rows={tallyCompanies} emptyMessage="No Tally companies connected yet." />
       </Card>
 
       <Card

@@ -13,7 +13,7 @@ import {
 import { Icon } from "@/components/icons";
 import { formatNumber, formatDate } from "@/lib/format";
 import { documentCategoryLabel } from "@/lib/status";
-import { vaultDocuments, TOTAL_DOCUMENTS } from "@/data/mockDocuments";
+import { countVaultDocuments, listVaultDocuments } from "@/server/data/documents";
 import type { VaultDocument } from "@/types/document";
 
 export const metadata: Metadata = { title: "Document Vault" };
@@ -29,16 +29,6 @@ const STATUS_LABELS: Record<VaultDocument["status"], string> = {
   pending: "Pending",
   expiring: "Expiring",
 };
-
-const documents = [...vaultDocuments].sort((a, b) =>
-  b.uploadedAt.localeCompare(a.uploadedAt),
-);
-
-const categoryCount = new Set(documents.map((d) => d.category)).size;
-const verifiedCount = documents.filter((d) => d.status === "verified").length;
-const actionNeededCount = documents.filter(
-  (d) => d.status === "expiring" || d.status === "pending",
-).length;
 
 const columns: DataTableColumn<VaultDocument>[] = [
   {
@@ -90,7 +80,18 @@ const columns: DataTableColumn<VaultDocument>[] = [
   },
 ];
 
-export default function DocumentVaultPage() {
+export default async function DocumentVaultPage() {
+  const [vaultDocuments, TOTAL_DOCUMENTS] = await Promise.all([listVaultDocuments(), countVaultDocuments()]);
+
+  const documents = [...vaultDocuments].sort((a, b) =>
+    b.uploadedAt.localeCompare(a.uploadedAt),
+  );
+
+  const categoryCount = new Set(documents.map((d) => d.category)).size;
+  const verifiedCount = documents.filter((d) => d.status === "verified").length;
+  const actionNeededCount = documents.filter(
+    (d) => d.status === "expiring" || d.status === "pending",
+  ).length;
   return (
     <div className="space-y-8">
       <PageHeader
@@ -140,7 +141,7 @@ export default function DocumentVaultPage() {
         description="Latest uploads with category, owner and verification standing across the vault."
         padded={false}
       >
-        <DataTable columns={columns} rows={documents} />
+        <DataTable columns={columns} rows={documents} emptyMessage="No documents uploaded yet." />
       </Card>
 
       <Card

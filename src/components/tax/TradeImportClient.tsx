@@ -139,7 +139,7 @@ export function TradeImportClient({ batches }: Props) {
       {/* Upload placeholders */}
       <Card
         title="Upload Trade History"
-        description="File processing is not enabled in this version — the upload flow and validation are demonstrated on mock batches."
+        description="File processing arrives with the Angel report importers (next phase)."
         action={<Badge tone="neutral" dot>Upload disabled in this version</Badge>}
       >
         <div className="grid gap-4 sm:grid-cols-3">

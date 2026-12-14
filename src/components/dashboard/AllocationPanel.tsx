@@ -1,9 +1,12 @@
-import { allocation } from "@/data/mockDashboard";
+import type { AllocationSlice } from "@/types/portfolio";
 import { formatCompactINR } from "@/lib/format";
 
 /** Stacked allocation bar + legend by asset class. */
-export function AllocationPanel() {
+export function AllocationPanel({ allocation }: { allocation: AllocationSlice[] }) {
   const total = allocation.reduce((s, slice) => s + slice.value, 0);
+  if (total <= 0) {
+    return <p className="py-8 text-center text-sm text-muted">No holdings or broker cash recorded yet.</p>;
+  }
 
   return (
     <div>

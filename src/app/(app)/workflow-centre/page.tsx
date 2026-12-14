@@ -11,7 +11,7 @@ import {
   type DataTableColumn,
 } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { TENANT_ID } from "@/data/mockDashboard";
+import { listApprovalRequests, listAuditLog, type ApprovalRequest } from "@/server/data/workflow";
 import type { AuditLogEntry } from "@/types/tenant";
 import {
   formatCompactINR,
@@ -21,122 +21,6 @@ import {
 } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Workflow Centre" };
-
-interface ApprovalRequest {
-  id: string;
-  tenantId: string;
-  request: string;
-  entity: string;
-  requestedBy: string;
-  amount: number;
-  stage: "pending" | "awaiting_checker" | "approved" | "rejected";
-  raisedAt: string;
-}
-
-const approvalRequests: ApprovalRequest[] = [
-  {
-    id: "apr_5001",
-    tenantId: TENANT_ID,
-    request: "Outbound remittance to custodian",
-    entity: "V J Desai Ventures Pvt Ltd",
-    requestedBy: "Kunal Desai",
-    amount: 24_500_000,
-    stage: "awaiting_checker",
-    raisedAt: "2026-07-13",
-  },
-  {
-    id: "apr_5002",
-    tenantId: TENANT_ID,
-    request: "New broker account onboarding",
-    entity: "V J Desai Advisory LLP",
-    requestedBy: "Neha Desai",
-    amount: 0,
-    stage: "pending",
-    raisedAt: "2026-07-12",
-  },
-  {
-    id: "apr_5003",
-    tenantId: TENANT_ID,
-    request: "Insurance premium disbursement",
-    entity: "Desai Family HUF",
-    requestedBy: "Lata Desai",
-    amount: 1_860_000,
-    stage: "pending",
-    raisedAt: "2026-07-12",
-  },
-  {
-    id: "apr_5004",
-    tenantId: TENANT_ID,
-    request: "F&O order above approval threshold",
-    entity: "V J Desai Ventures Pvt Ltd",
-    requestedBy: "Kunal Desai",
-    amount: 12_000_000,
-    stage: "approved",
-    raisedAt: "2026-07-10",
-  },
-  {
-    id: "apr_5005",
-    tenantId: TENANT_ID,
-    request: "Vendor payout above threshold",
-    entity: "V J Desai Advisory LLP",
-    requestedBy: "Neha Desai",
-    amount: 3_400_000,
-    stage: "rejected",
-    raisedAt: "2026-07-09",
-  },
-];
-
-const auditLog: AuditLogEntry[] = [
-  {
-    id: "aud_9001",
-    tenantId: TENANT_ID,
-    actor: "Kunal Desai",
-    action: "Approval raised",
-    entity: "V J Desai Ventures Pvt Ltd",
-    detail: "Outbound remittance of ₹2.45 Cr submitted for checker review",
-    timestamp: "2026-07-13T09:42:00+05:30",
-    ipAddress: "103.21.58.14",
-  },
-  {
-    id: "aud_9002",
-    tenantId: TENANT_ID,
-    actor: "Vijay Desai",
-    action: "Approval approved",
-    entity: "V J Desai Ventures Pvt Ltd",
-    detail: "F&O order approved under maker-checker control",
-    timestamp: "2026-07-10T16:18:00+05:30",
-    ipAddress: "103.21.58.09",
-  },
-  {
-    id: "aud_9003",
-    tenantId: TENANT_ID,
-    actor: "Vijay Desai",
-    action: "Approval rejected",
-    entity: "V J Desai Advisory LLP",
-    detail: "Vendor payout rejected pending revised invoice documentation",
-    timestamp: "2026-07-09T11:05:00+05:30",
-    ipAddress: "49.36.112.87",
-  },
-  {
-    id: "aud_9004",
-    tenantId: TENANT_ID,
-    actor: "System",
-    action: "Sync completed",
-    entity: "Tally · V J Desai Ventures",
-    detail: "Ledger sync completed with 842 accounts reconciled",
-    timestamp: "2026-07-13T06:15:00+05:30",
-  },
-  {
-    id: "aud_9005",
-    tenantId: TENANT_ID,
-    actor: "info@vjdesai.com",
-    action: "Role updated",
-    entity: "Tenant · V J Desai Family",
-    detail: "Auditor role granted read-only access to workflow module",
-    timestamp: "2026-07-08T14:30:00+05:30",
-    ipAddress: "103.21.58.02",
-  },
-];
 
 const stageTone: Record<ApprovalRequest["stage"], BadgeTone> = {
   pending: "warning",
@@ -235,7 +119,8 @@ const auditColumns: DataTableColumn<AuditLogEntry>[] = [
   },
 ];
 
-export default function WorkflowCentrePage() {
+export default async function WorkflowCentrePage() {
+  const [approvalRequests, auditLog] = await Promise.all([listApprovalRequests(), listAuditLog()]);
   const pendingApprovals = approvalRequests.filter(
     (request) =>
       request.stage === "pending" || request.stage === "awaiting_checker"

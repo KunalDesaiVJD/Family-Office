@@ -6,7 +6,7 @@ import {
   evaluateOrder,
   matchPolicy,
 } from "@/lib/controlPanel/evaluateOrder";
-import { approvalPolicies, permissionGrants } from "@/data/mockControlPanel";
+import { approvalPolicies, permissionGrants } from "../fixtures/controlPanel";
 import type { OrderIntent } from "@/types/controlPanel";
 
 const order = (over: Partial<OrderIntent> = {}): OrderIntent => ({

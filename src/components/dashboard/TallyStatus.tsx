@@ -1,10 +1,13 @@
 import { Badge } from "@/components/ui";
-import { tallyCompanies } from "@/data/mockTally";
+import type { TallyCompany } from "@/types";
 import { syncStateTone, syncStateLabel } from "@/lib/status";
 import { formatCompactINR, formatDateTime } from "@/lib/format";
 
 /** Per-company Tally sync status preview. */
-export function TallyStatus() {
+export function TallyStatus({ tallyCompanies }: { tallyCompanies: TallyCompany[] }) {
+  if (tallyCompanies.length === 0) {
+    return <p className="px-6 py-8 text-center text-sm text-muted">No Tally companies connected yet.</p>;
+  }
   return (
     <ul className="divide-y divide-line">
       {tallyCompanies.map((c) => (

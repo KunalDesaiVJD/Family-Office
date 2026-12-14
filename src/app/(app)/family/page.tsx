@@ -12,7 +12,7 @@ import {
 } from "@/components/ui";
 import { Icon } from "@/components/icons";
 import { formatCompactINR } from "@/lib/format";
-import { familyMembers, legalEntities } from "@/data/mockFamily";
+import { listFamilyMembers, listLegalEntities } from "@/server/data/family";
 import type {
   EntityType,
   FamilyMember,
@@ -49,15 +49,6 @@ function toTitleCase(value: string): string {
     .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
     .join(" ");
 }
-
-const combinedNetWorth = familyMembers.reduce(
-  (sum, member) => sum + member.netWorth,
-  0,
-);
-const activePans = new Set(familyMembers.map((member) => member.pan)).size;
-const onboardingCount = familyMembers.filter(
-  (member) => member.status === "onboarding",
-).length;
 
 const memberColumns: DataTableColumn<FamilyMember>[] = [
   {
@@ -136,7 +127,16 @@ const entityColumns: DataTableColumn<LegalEntity>[] = [
   },
 ];
 
-export default function FamilyPage() {
+export default async function FamilyPage() {
+  const [familyMembers, legalEntities] = await Promise.all([listFamilyMembers(), listLegalEntities()]);
+  const combinedNetWorth = familyMembers.reduce(
+    (sum, member) => sum + member.netWorth,
+    0,
+  );
+  const activePans = new Set(familyMembers.map((member) => member.pan)).size;
+  const onboardingCount = familyMembers.filter(
+    (member) => member.status === "onboarding",
+  ).length;
   return (
     <div className="space-y-8">
       <PageHeader
@@ -191,7 +191,7 @@ export default function FamilyPage() {
         description="Members, relationships, governance roles and net worth contribution."
         padded={false}
       >
-        <DataTable columns={memberColumns} rows={familyMembers} />
+        <DataTable columns={memberColumns} rows={familyMembers} emptyMessage="No family members yet. Add them in Master Data." />
       </Card>
 
       <Card
@@ -199,7 +199,7 @@ export default function FamilyPage() {
         description="Structures owned or controlled by the family, with tax and jurisdiction registration."
         padded={false}
       >
-        <DataTable columns={entityColumns} rows={legalEntities} />
+        <DataTable columns={entityColumns} rows={legalEntities} emptyMessage="No legal entities yet." />
       </Card>
     </div>
   );

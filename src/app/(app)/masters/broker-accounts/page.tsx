@@ -6,7 +6,7 @@ import {
   type MasterDetailField,
   type MasterBadgeSpec,
 } from "@/components/master/MasterDataManager";
-import { brokerAccounts } from "@/data/mockBrokerAccounts";
+import { listBrokerAccounts } from "@/server/data/brokers";
 import { maskClientCode } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Broker Accounts" };
@@ -19,63 +19,64 @@ const connectionBadge: Record<string, MasterBadgeSpec> = {
   disconnected: { tone: "neutral", label: "Disconnected" },
 };
 
-const rows = brokerAccounts.map((a) => ({
-  id: a.id,
-  tenantId: a.tenantId,
-  ownerName: a.ownerName,
-  broker: a.broker,
-  clientCode: maskClientCode(a.clientCode),
-  depository: a.demat.depository,
-  equityValue: a.equityValue,
-  cashBalance: a.cashBalance,
-  connectionStatus: a.connectionStatus,
-  pendingAuthLabel: a.pendingAuth ? "Yes" : "No",
-  lastSyncedAt: a.lastSyncedAt,
-}));
+export default async function BrokerAccountsMasterPage() {
+  const brokerAccounts = await listBrokerAccounts();
+  const rows = brokerAccounts.map((a) => ({
+    id: a.id,
+    tenantId: a.tenantId,
+    ownerName: a.ownerName,
+    broker: a.broker,
+    clientCode: maskClientCode(a.clientCode),
+    depository: a.demat.depository,
+    equityValue: a.equityValue,
+    cashBalance: a.cashBalance,
+    connectionStatus: a.connectionStatus,
+    pendingAuthLabel: a.pendingAuth ? "Yes" : "No",
+    lastSyncedAt: a.lastSyncedAt,
+  }));
 
-const columns: MasterColumn[] = [
-  { key: "ownerName", header: "Owner", type: "strong" },
-  { key: "broker", header: "Broker", type: "text" },
-  { key: "clientCode", header: "Client Code", type: "mono" },
-  { key: "equityValue", header: "Equity", type: "compactCurrency", align: "right" },
-  { key: "cashBalance", header: "Cash", type: "compactCurrency", align: "right" },
-  { key: "connectionStatus", header: "Connection", type: "badge", badgeMap: connectionBadge },
-  { key: "lastSyncedAt", header: "Last Synced", type: "datetime" },
-];
+  const columns: MasterColumn[] = [
+    { key: "ownerName", header: "Owner", type: "strong" },
+    { key: "broker", header: "Broker", type: "text" },
+    { key: "clientCode", header: "Client Code", type: "mono" },
+    { key: "equityValue", header: "Equity", type: "compactCurrency", align: "right" },
+    { key: "cashBalance", header: "Cash", type: "compactCurrency", align: "right" },
+    { key: "connectionStatus", header: "Connection", type: "badge", badgeMap: connectionBadge },
+    { key: "lastSyncedAt", header: "Last Synced", type: "datetime" },
+  ];
 
-const brokerOptions = Array.from(new Set(rows.map((r) => r.broker))).map((b) => ({
-  value: b,
-  label: b,
-}));
+  const brokerOptions = Array.from(new Set(rows.map((r) => r.broker))).map((b) => ({
+    value: b,
+    label: b,
+  }));
 
-const filters: MasterFilter[] = [
-  { key: "broker", label: "Broker", options: brokerOptions },
-  {
-    key: "connectionStatus",
-    label: "Connection",
-    options: [
-      { value: "connected", label: "Connected" },
-      { value: "syncing", label: "Syncing" },
-      { value: "auth_required", label: "Auth required" },
-      { value: "error", label: "Error" },
-      { value: "disconnected", label: "Disconnected" },
-    ],
-  },
-];
+  const filters: MasterFilter[] = [
+    { key: "broker", label: "Broker", options: brokerOptions },
+    {
+      key: "connectionStatus",
+      label: "Connection",
+      options: [
+        { value: "connected", label: "Connected" },
+        { value: "syncing", label: "Syncing" },
+        { value: "auth_required", label: "Auth required" },
+        { value: "error", label: "Error" },
+        { value: "disconnected", label: "Disconnected" },
+      ],
+    },
+  ];
 
-const detailFields: MasterDetailField[] = [
-  { key: "ownerName", label: "Owner", type: "strong" },
-  { key: "broker", label: "Broker", type: "text" },
-  { key: "clientCode", label: "Client Code", type: "mono" },
-  { key: "depository", label: "Depository", type: "text" },
-  { key: "equityValue", label: "Equity Value", type: "currency" },
-  { key: "cashBalance", label: "Cash Balance", type: "currency" },
-  { key: "connectionStatus", label: "Connection", type: "badge", badgeMap: connectionBadge },
-  { key: "pendingAuthLabel", label: "Pending Auth", type: "text" },
-  { key: "lastSyncedAt", label: "Last Synced", type: "datetime" },
-];
+  const detailFields: MasterDetailField[] = [
+    { key: "ownerName", label: "Owner", type: "strong" },
+    { key: "broker", label: "Broker", type: "text" },
+    { key: "clientCode", label: "Client Code", type: "mono" },
+    { key: "depository", label: "Depository", type: "text" },
+    { key: "equityValue", label: "Equity Value", type: "currency" },
+    { key: "cashBalance", label: "Cash Balance", type: "currency" },
+    { key: "connectionStatus", label: "Connection", type: "badge", badgeMap: connectionBadge },
+    { key: "pendingAuthLabel", label: "Pending Auth", type: "text" },
+    { key: "lastSyncedAt", label: "Last Synced", type: "datetime" },
+  ];
 
-export default function BrokerAccountsMasterPage() {
   return (
     <MasterDataManager
       eyebrow="V J Desai Family · Master Data"

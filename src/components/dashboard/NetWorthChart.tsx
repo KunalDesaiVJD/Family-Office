@@ -1,12 +1,10 @@
 import type { NetWorthPoint } from "@/types/portfolio";
-import { netWorthTrend } from "@/data/mockDashboard";
 
 /** Dependency-free SVG area chart of consolidated net worth. */
-export function NetWorthChart({
-  data = netWorthTrend,
-}: {
-  data?: NetWorthPoint[];
-}) {
+export function NetWorthChart({ data }: { data: NetWorthPoint[] }) {
+  if (data.length < 2) {
+    return <p className="py-8 text-center text-sm text-muted">The trend appears once two months of holdings are recorded.</p>;
+  }
   const w = 560;
   const h = 150;
   const pad = { top: 12, right: 6, bottom: 20, left: 6 };

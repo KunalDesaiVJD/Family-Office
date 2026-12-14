@@ -1,17 +1,16 @@
-import type { DocumentCategoryRecord } from "@/types/master";
+// Document categories offered in the Document Vault. A "Bank statement"
+// category is deliberately NOT offered: bank documents are out of scope.
+
 import type { DocumentCategory } from "@/types/document";
-import { TENANT_ID } from "./tenant";
-import { vaultDocuments } from "./mockDocuments";
 
-// Visible document categories for the current version. A "Bank statement"
-// category is deliberately NOT offered — bank documents are out of scope.
-
-const categories: {
+export interface DocumentCategoryDefinition {
   code: DocumentCategory;
   label: string;
   description: string;
   retentionMonths: number;
-}[] = [
+}
+
+export const DOCUMENT_CATEGORIES: DocumentCategoryDefinition[] = [
   {
     code: "angel_contract_note",
     label: "Angel Contract Note",
@@ -73,14 +72,3 @@ const categories: {
     retentionMonths: 240,
   },
 ];
-
-export const documentCategories: DocumentCategoryRecord[] = categories.map((c) => ({
-  id: `cat_${c.code}`,
-  tenantId: TENANT_ID,
-  code: c.code,
-  label: c.label,
-  description: c.description,
-  retentionMonths: c.retentionMonths,
-  documentCount: vaultDocuments.filter((d) => d.category === c.code).length,
-  status: "active" as const,
-}));

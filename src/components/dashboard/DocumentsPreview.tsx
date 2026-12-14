@@ -1,7 +1,6 @@
 import { Badge, type BadgeTone } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import { vaultDocuments } from "@/data/mockDocuments";
-import type { DocumentStatus } from "@/types/document";
+import type { DocumentStatus, VaultDocument } from "@/types/document";
 import { documentCategoryLabel } from "@/lib/status";
 import { formatDate } from "@/lib/format";
 
@@ -18,10 +17,20 @@ const statusLabel: Record<DocumentStatus, string> = {
 };
 
 /** Most recent documents in the vault. */
-export function DocumentsPreview({ limit = 5 }: { limit?: number }) {
+export function DocumentsPreview({
+  vaultDocuments,
+  limit = 5,
+}: {
+  vaultDocuments: VaultDocument[];
+  limit?: number;
+}) {
   const items = [...vaultDocuments]
     .sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))
     .slice(0, limit);
+
+  if (items.length === 0) {
+    return <p className="px-6 py-8 text-center text-sm text-muted">No documents uploaded yet.</p>;
+  }
 
   return (
     <ul className="divide-y divide-line">

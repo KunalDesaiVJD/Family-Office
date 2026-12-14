@@ -1,19 +1,11 @@
 import type {
   ApprovalPolicy,
   PermissionGrant,
-  TradingSegment,
 } from "@/types/controlPanel";
-import { TENANT_ID } from "./tenant";
+const TENANT_ID = "tnt_test";
 
-// Starting control-panel rules from the approved plan. Every value here is a
-// default an admin can change; none is hard-coded in the order flow.
+// Test fixture: control-panel grants and approval rules for the order checks.
 
-export const SEGMENT_LABELS: Record<TradingSegment, string> = {
-  equity_cash: "Equity cash",
-  equity_derivatives: "Equity F&O",
-  currency_derivatives: "Currency",
-  commodity: "Commodity",
-};
 
 const base = {
   tenantId: TENANT_ID,
