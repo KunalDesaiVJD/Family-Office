@@ -12,7 +12,7 @@ export function IndexTicker({ indices, onSelect }: { indices: QuoteView[]; onSel
           onClick={() => onSelect(q)}
           className="min-w-44 flex-1 rounded-2xl border border-line bg-white px-4 py-3 text-left shadow-sm transition hover:border-brand-blue/40"
         >
-          <div className="text-xs font-medium uppercase tracking-wide text-muted">{q.symbol}</div>
+          <div className="text-[12px] font-medium text-muted">{q.symbol}</div>
           <div className="mt-1 flex items-baseline gap-2 tabular-nums">
             <span className="text-lg font-semibold text-ink">{price(q.ltp)}</span>
             <span className={`text-xs font-medium ${tone(q.change)}`}>

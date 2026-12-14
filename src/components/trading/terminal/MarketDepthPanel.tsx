@@ -28,7 +28,7 @@ export function MarketDepthPanel({ quote }: { quote: QuoteView }) {
   return (
     <div className="space-y-4">
       <div>
-        <div className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted">Market depth</div>
+        <div className="mb-2 text-[12px] font-medium text-muted">Market depth</div>
         <div className="grid grid-cols-2 gap-3 text-xs tabular-nums">
           {(["buy", "sell"] as const).map((side) => (
             <div key={side}>

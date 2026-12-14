@@ -35,7 +35,7 @@ interface Props {
   onSelect: (instrument: InstrumentOption) => void;
 }
 
-const th = "px-4 py-3 text-xs font-semibold uppercase tracking-wide text-muted";
+const th = "px-4 py-3 text-[12px] font-medium text-muted";
 const td = "px-4 py-3 tabular-nums";
 
 function Summary({ holdings }: { holdings: HoldingView[] }) {
