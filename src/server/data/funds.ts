@@ -13,6 +13,8 @@ export function listFundTransfers(): Promise<FundTransfer[]> {
       where: { tenantId },
       orderBy: { transferDate: "desc" },
     });
+    const users = await getDb().user.findMany({ where: { tenantId }, select: { id: true, name: true } });
+    const userName = new Map(users.map((u) => [u.id, u.name]));
     return rows.map((t) => ({
       id: t.id,
       tenantId: t.tenantId,
@@ -22,7 +24,7 @@ export function listFundTransfers(): Promise<FundTransfer[]> {
       transferDate: day(t.transferDate),
       mode: t.mode,
       reference: t.reference,
-      reportedBy: t.reportedById,
+      reportedBy: userName.get(t.reportedById) ?? t.reportedById,
       reportedAt: iso(t.createdAt),
       status: lower(t.status),
       note: t.note,

@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 
 import { Badge, Button, Card, DataTable, PageHeader } from "@/components/ui";
+import { FundTransferForm } from "@/components/funds/FundTransferForm";
+import { deleteFundTransfer } from "./actions";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { listBrokerAccounts } from "@/server/data/brokers";
 import { getFundsPositions, listFundTransfers, type FundsPosition } from "@/server/data/funds";
@@ -61,6 +63,17 @@ const transferColumns = (accountName: (id: string) => string): DataTableColumn<F
   { key: "reference", header: "Reference", render: (_, t) => t.reference ?? "—" },
   { key: "reportedBy", header: "Reported by" },
   { key: "status", header: "Status", render: (_, t) => <Badge tone={STATUS[t.status].tone}>{STATUS[t.status].label}</Badge> },
+  {
+    key: "id",
+    header: "",
+    render: (_, t) =>
+      t.status === "reported" ? (
+        <form action={deleteFundTransfer}>
+          <input type="hidden" name="id" value={t.id} />
+          <button type="submit" className="text-xs font-medium text-red-600 hover:underline">Remove</button>
+        </form>
+      ) : null,
+  },
 ];
 
 export default async function FundsRegisterPage() {
@@ -82,7 +95,7 @@ export default async function FundsRegisterPage() {
         eyebrow="Wealth"
         title="Funds Register"
         description="Report every deposit into, or withdrawal from, an Angel account with its date. Before each order the portal checks Angel's live funds; when Angel and this register disagree, you are asked to report the missing entry."
-        actions={<Button variant="primary">Report a deposit or withdrawal</Button>}
+        actions={<Button variant="primary" href="#report">Report a deposit or withdrawal</Button>}
       />
 
       <Card
@@ -92,6 +105,17 @@ export default async function FundsRegisterPage() {
       >
         <DataTable columns={positionColumns(accountName)} rows={positionRows} emptyMessage="No Angel accounts added yet." />
       </Card>
+
+      <div id="report">
+        <Card
+          title="Report a deposit or withdrawal"
+          description="Enter money you added to, or took out of, an Angel account. Angel's quarterly settlements count as withdrawals."
+        >
+          <FundTransferForm
+            accounts={brokerAccounts.filter((a) => a.broker === "Angel One").map((a) => ({ id: a.id, label: `${a.ownerName} · ${a.clientCode}` }))}
+          />
+        </Card>
+      </div>
 
       <Card title="Reported deposits and withdrawals" padded={false}>
         <DataTable columns={transferColumns(accountName)} rows={fundTransfers} emptyMessage="No deposits or withdrawals reported yet." />
