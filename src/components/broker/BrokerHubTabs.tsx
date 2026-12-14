@@ -302,7 +302,7 @@ export function BrokerHubTabs(props: Props) {
       {tab === "trades" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">{filt(trades).length} trades</p>
+            <p className="text-sm text-muted">{filt(trades).length} trades (latest 300 per account; full history in Tax Centre)</p>
             {filterBar}
           </div>
           <Card padded={false}>
@@ -328,7 +328,7 @@ export function BrokerHubTabs(props: Props) {
       {tab === "ledger" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">{filt(ledger).length} ledger entries</p>
+            <p className="text-sm text-muted">{filt(ledger).length} ledger entries (latest 300 per account)</p>
             {filterBar}
           </div>
           <Card padded={false}>
