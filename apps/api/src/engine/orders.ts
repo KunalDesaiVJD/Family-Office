@@ -11,6 +11,7 @@
 // then tracks it until it is executed, rejected or cancelled.
 import { Prisma, type PrismaClient } from "@prisma/client";
 import { rejectionReasonFor } from "../../../../src/lib/trading/angelRules";
+import { findActiveHalt, haltMessage } from "../../../../src/lib/trading/killSwitch";
 import { recordStatusChange } from "../../../../src/lib/trading/orderLog";
 import type { AccountSessions, LinkedAccount } from "./accounts";
 import { type EngineConfig, log } from "./config";
@@ -68,6 +69,10 @@ export class OrderWorker {
 
     if (!(await this.liveTradingOn(order.tenantId))) {
       return this.reject(order, "Live trading is switched off in the portal. Nothing was sent to Angel.", "OTHER");
+    }
+    const halt = await findActiveHalt(this.db, order.tenantId, order.brokerAccountId);
+    if (halt) {
+      return this.reject(order, haltMessage(halt), "OTHER");
     }
     const account = await this.accountFor(order.brokerAccountId);
     if (!account) {

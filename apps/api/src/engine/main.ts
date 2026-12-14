@@ -16,6 +16,7 @@ import { loadConfig, log } from "./config";
 import { instrumentsFresh, refreshInstruments } from "./instruments";
 import { OrderWorker } from "./orders";
 import { syncAccount } from "./sync";
+import { startTradingTools } from "./tradingTools";
 
 const db = new PrismaClient();
 const config = loadConfig();
@@ -77,6 +78,7 @@ async function main(): Promise<void> {
     await worker.sendCancels();
   });
   every(3_000, "Order tracking", () => worker.trackOpen());
+  startTradingTools(db, sessions, every);
 }
 
 process.on("SIGINT", () => void sessions.logoutAll().finally(() => process.exit(0)));

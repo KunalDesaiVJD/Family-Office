@@ -108,7 +108,8 @@ export class AngelClient {
     return h;
   }
 
-  private async call<T>(method: "GET" | "POST", path: string, body?: unknown, auth = true): Promise<T> {
+  /** One SmartAPI call: throttled per path, JSON envelope checked. */
+  async call<T>(method: "GET" | "POST", path: string, body?: unknown, auth = true): Promise<T> {
     const bucketPath = path.startsWith("/rest/secure/angelbroking/order/v1/details/")
       ? "/rest/secure/angelbroking/order/v1/details"
       : path;

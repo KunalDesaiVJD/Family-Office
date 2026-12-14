@@ -409,6 +409,10 @@ model Tenant {
   holdingSnapshots         HoldingSnapshot[]
   fundSnapshots            FundSnapshot[]
   orders                   Order[]
+  gttRules                 GttRule[]
+  baskets                  Basket[]
+  tradingHalts             TradingHalt[]
+  engineRequests           EngineRequest[]
   trades                   Trade[]
   ledgerEntries            LedgerEntry[]
   reconciliationRuns       ReconciliationRun[]
@@ -560,6 +564,9 @@ model BrokerAccount {
   demat            DematAccount?
   holdingSnapshots HoldingSnapshot[]
   orders           Order[]
+  gttRules         GttRule[]
+  basketLegs       BasketLeg[]
+  tradingHalts     TradingHalt[]
   trades           Trade[]
   permissionGrants PermissionGrant[]
   approvalPolicies ApprovalPolicy[]
@@ -862,8 +869,9 @@ model Order {
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
-  trades Trade[]
-  events OrderEvent[]
+  trades    Trade[]
+  events    OrderEvent[]
+  basketLeg BasketLeg?
 
   @@index([tenantId])
   @@index([brokerAccountId])
@@ -1206,6 +1214,157 @@ model FundTransfer {
   note            String?
   createdAt       DateTime           @default(now())
   updatedAt       DateTime           @updatedAt
+
+  @@index([tenantId])
+  @@index([brokerAccountId])
+}
+
+// ---------------------------------------------------------------------------
+// Trading tools (feature parity with broker apps): GTT, baskets, kill switch,
+// and on-demand market data fetched by the office PC.
+// ---------------------------------------------------------------------------
+
+enum EngineRequestStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+// A question the portal asks the office PC (option chain, F&O movers, charges,
+// margin, GTT list). The portal never calls Angel: it writes a request, the
+// engine answers it within a second or two, and old rows are purged daily.
+model EngineRequest {
+  id              String              @id @default(cuid())
+  tenantId        String
+  tenant          Tenant              @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String?
+  kind            String
+  params          Json
+  status          EngineRequestStatus @default(PENDING)
+  result          Json?
+  error           String?
+  requestedById   String
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([tenantId])
+  @@index([status, createdAt])
+}
+
+enum GttStatus {
+  PENDING_APPROVAL
+  // Approved; waiting for the office PC to create it at Angel.
+  QUEUED
+  ACTIVE
+  TRIGGERED
+  CANCEL_REQUESTED
+  CANCELLED
+  REJECTED
+  EXPIRED
+}
+
+// A good-till-triggered rule at Angel: when the price reaches triggerPrice,
+// Angel places a LIMIT order at limitPrice. Two rules sharing ocoGroupId form
+// a target + stop-loss pair: when one triggers the office PC cancels the other.
+model GttRule {
+  id               String         @id @default(cuid())
+  tenantId         String
+  tenant           Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId  String
+  brokerAccount    BrokerAccount  @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  symbol           String
+  exchange         String
+  symbolToken      String
+  segment          TradingSegment
+  productType      String
+  side             OrderSide
+  quantity         Decimal        @db.Decimal(20, 4)
+  triggerPrice     Decimal        @db.Decimal(18, 4)
+  limitPrice       Decimal        @db.Decimal(18, 4)
+  // "TARGET" or "STOP_LOSS" for an OCO leg, "SINGLE" otherwise.
+  leg              String         @default("SINGLE")
+  ocoGroupId       String?
+  status           GttStatus      @default(PENDING_APPROVAL)
+  statusReason     String?
+  brokerRuleId     String?
+  brokerStatusText String?
+  validDays        Int            @default(365)
+  createdById      String
+  checkersRequired Int            @default(0)
+  approverIds      String[]       @default([])
+  triggeredAt      DateTime?
+  createdAt        DateTime       @default(now())
+  updatedAt        DateTime       @updatedAt
+
+  @@index([tenantId])
+  @@index([brokerAccountId])
+  @@index([status])
+  @@index([ocoGroupId])
+}
+
+enum BasketStatus {
+  DRAFT
+  SUBMITTED
+}
+
+// A list of limit orders, across family accounts, sent together. Each leg
+// becomes an ordinary Order with its own checks, approvals and audit trail.
+model Basket {
+  id          String       @id @default(cuid())
+  tenantId    String
+  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name        String
+  status      BasketStatus @default(DRAFT)
+  createdById String
+  submittedAt DateTime?
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  legs BasketLeg[]
+
+  @@index([tenantId])
+}
+
+model BasketLeg {
+  id              String        @id @default(cuid())
+  basketId        String
+  basket          Basket        @relation(fields: [basketId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  exchange        String
+  symbolToken     String
+  symbol          String
+  side            OrderSide
+  productType     String
+  quantity        Decimal       @db.Decimal(20, 4)
+  limitPrice      Decimal       @db.Decimal(18, 4)
+  position        Int           @default(0)
+  orderId         String?       @unique
+  order           Order?        @relation(fields: [orderId], references: [id])
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([basketId])
+}
+
+// Kill switch. While a halt is open (liftedAt null) no new order or GTT is
+// accepted or sent for that account, or for every account when
+// brokerAccountId is null. Kept as history, never deleted.
+model TradingHalt {
+  id              String         @id @default(cuid())
+  tenantId        String
+  tenant          Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String?
+  brokerAccount   BrokerAccount? @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  reason          String
+  haltedById      String
+  liftedAt        DateTime?
+  liftedById      String?
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
 
   @@index([tenantId])
   @@index([brokerAccountId])
