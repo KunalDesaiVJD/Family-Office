@@ -32,3 +32,5 @@ export type {
 
 export { EmptyState } from "./EmptyState";
 export type { EmptyStateProps } from "./EmptyState";
+
+export { PageSkeleton } from "./PageSkeleton";
