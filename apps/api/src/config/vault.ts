@@ -24,7 +24,7 @@ export async function loadVaultSecrets(
     headers: { "X-Vault-Token": token },
   });
   if (res.status === 503) {
-    throw new Error("Vault is sealed. Run start.ps1 on the server to unlock it.");
+    throw new Error("Vault is sealed. Unlock it on the office PC.");
   }
   if (!res.ok) {
     throw new Error(`Vault read failed with status ${res.status}.`);

@@ -48,12 +48,14 @@ Corporate-action tracking is a rules-based scheduled job, not an AI agent.
 The approved plan is "Family Wealth OS: Angel One trading and reporting plan"
 (Claude Doc, approved 12 Dec 2026), built in phases 0 to 7.
 
-Hosting (changed by Kunal, 14 Dec 2026): the portal runs on Vercel and all
-family data lives in Supabase Postgres. The trading engine (Angel login,
-sync and order worker) and its vault run only on the office PC, because
-Angel One is called only from the office static IP (primary) and the second
-line (secondary). The office PC writes balances, holdings, orders and trades
-to Supabase; Vercel and every device read from there and never call Angel.
+Hosting (Kunal, 14 Dec 2026): all data and programs live on the office PC
+under F:\Family Office, as native Windows services (no Docker): PostgreSQL,
+the portal (127.0.0.1 only) and, later, the Angel engine. Users open
+familyoffice-ten.vercel.app; the Vercel deployment holds no data and proxies
+every request (middleware, FWOS_UPSTREAM_ORIGIN + secret header) through a
+Tailscale Funnel to the PC. Angel One is called only from the PC's static IP.
+Folder layout and file names: deploy/windows/FOLDER-GUIDE.md; temp files only
+in F:\Family Office\temp, deleted after use.
 
 Rules:
 - Broker API calls happen only in the backend (`apps/api`), never the browser.
@@ -66,7 +68,7 @@ Rules:
   cancelled, and show a clear reason for each rejection.
 - Portal user passwords are stored only as salted hashes; 2FA is mandatory.
   A portal user's own 2FA seed is stored only encrypted (AES-256-GCM) with
-  AUTH_ENCRYPTION_KEY, a server-only Vercel environment variable.
+  AUTH_ENCRYPTION_KEY, kept in F:\Family Office\secrets on the office PC.
 - The one approved exception for broker secrets: each member's Angel API key,
   MPIN and TOTP seed for the automatic morning login live only in the
   encrypted vault on the office server. Never in git, the database, logs, the

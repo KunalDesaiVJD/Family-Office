@@ -1,137 +1,79 @@
-# Family Wealth OS — office server setup (Windows)
+# Family Wealth OS on the office PC (Windows, no Docker)
 
-This PC is the server. Everything runs here, in `F:\Family Office`, and every
-Angel order leaves from the office's one static IP. Allow about an hour.
+The database and every file stay on this PC under `F:\Family Office`. Family
+members open **https://familyoffice-ten.vercel.app** from anywhere. The Vercel
+site holds no data: it passes each request through a secure Tailscale Funnel
+link to the portal on this PC, which refuses anything that doesn't come through
+the Vercel site. Sign-in needs your password and a 2FA code.
 
-## What gets installed
+Angel One is only ever called from this PC, so orders always leave from its
+static IP. See `FOLDER-GUIDE.md` for the folder layout and file names.
 
-| Part | What it is |
-|---|---|
-| Docker Desktop | Runs the services below in isolated containers |
-| Portal | The Family Wealth OS website |
-| Backend | The only part that talks to Angel |
-| PostgreSQL | The database (books, orders, reports) |
-| Redis | Order queue and Angel session tokens |
-| Vault | Encrypted store for logins and keys; locked after every restart |
-| Caddy | HTTPS for the portal |
-| Tailscale | VPN so family members can use the portal outside the office |
+## What you need
 
-Folders created:
+- Windows 10/11 on this PC with drive F:, and internet.
+- PowerShell 7: `winget install --id Microsoft.PowerShell -e`
+- The repository in `F:\Family Office\app` (already there).
+- The office line's public IP. In PowerShell: `Invoke-RestMethod https://api.ipify.org`
 
-```
-F:\Family Office\
-  app\        copy of the software (this repository)
-  secrets\    database password, backup key, backend vault token (Administrators only)
-  backups\    encrypted nightly backups (also copied to your OneDrive folder)
-  logs\       backup logs
-  fwos.env    settings, no secrets
-```
+No Docker and no WSL are needed. If Docker Desktop is installed, you can
+uninstall it from Settings > Apps.
 
-## Before you start
+## One-time setup
 
-1. **Windows 10/11 Pro or Windows Server**, 16 GB RAM or more, virtualisation enabled in BIOS.
-2. **PowerShell 7**: open Command Prompt as Administrator and run
-   `winget install --id Microsoft.PowerShell -e`.
-3. **BitLocker on drive F:** (Control Panel > BitLocker Drive Encryption). Keep the recovery key in a safe.
-4. **Never-sleep power plan**: Settings > System > Power > Screen and sleep > *Never* when plugged in.
-5. **The static IP** of the office line. It must be the same IP registered on every family member's SmartAPI app.
-
-## Step 1 — Copy the software
-
-On GitHub, open the repository, switch to the branch you were given, choose
-**Code > Download ZIP**, and extract it so that this file is at
-`F:\Family Office\app\deploy\windows\SETUP-WINDOWS.md`.
-
-## Step 2 — Install
-
-Open **PowerShell 7 as Administrator** (not the older Windows PowerShell).
-First find the office line's public IP, the one registered with Angel:
-
-```powershell
-Invoke-RestMethod https://api.ipify.org
-```
-
-Then run the installer with that IP in place of `<your-static-ip>`:
+Open **PowerShell 7 as Administrator** and run:
 
 ```powershell
 pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.ps1" -StaticIp <your-static-ip>
 ```
 
-- If Docker Desktop is missing, the script installs it and asks you to restart
-  Windows. After the restart, open Docker Desktop once, tick **Start Docker
-  Desktop when you sign in**, and run the same command again.
-- In Docker Desktop > Settings > Resources > Advanced, set **Disk image
-  location** to a folder on F: so the database lives on the encrypted drive.
-- The script shows **three vault unlock keys once**. Write each on paper and
-  give them to three trusted people. Any two unlock the vault after a restart.
-  They are not saved anywhere, and if two are lost the vault cannot be opened.
-- It creates `secrets\backup.key`. **Copy it to a USB drive kept in a safe.**
-  Without it, backups cannot be restored on another PC.
-- It asks you for your portal login: email, name and a password of at least
-  12 characters with letters and numbers (typed hidden). At your first sign-in
-  the portal shows a setup key for Google or Microsoft Authenticator; every
-  sign-in after that needs the 6-digit code.
-- To add another admin, or reset a forgotten password and 2FA, run
-  `docker compose --env-file "F:\Family Office\fwos.env" run --rm create-admin`
-  from `F:\Family Office\app\deploy`.
+It takes 10 to 15 minutes. Along the way it will:
 
-## Step 3 — Point the portal name at this PC
+1. Download Node.js into `runtime\node` and install PostgreSQL into
+   `runtime\postgresql` (data in `data\postgresql`, reachable from this PC only).
+2. Build the portal and ask you for your admin email, name and password.
+3. Install Tailscale if needed and ask you to sign in, then switch on Funnel.
+   If it shows a link to enable Funnel, open it and click Enable.
+4. Print two values and copy the second one to your clipboard.
 
-The portal opens at `https://familyoffice.local` (or the `-Hostname` you chose).
+Then, in Vercel, open the project for familyoffice-ten.vercel.app, go to
+**Settings > Environment Variables**, add these for **Production**, and redeploy:
 
-- **Office PCs:** add a line to the router's DNS, or to
-  `C:\Windows\System32\drivers\etc\hosts` on each PC: `<this PC's LAN IP>  familyoffice.local`.
-- **Trust the certificate once per device:** from this PC, copy
-  the Caddy root certificate out of the proxy container
-  (`docker compose --env-file "F:\Family Office\fwos.env" cp proxy:/data/caddy/pki/authorities/local/root.crt .`
-  run inside `F:\Family Office\app\deploy`) and install it on each device as a trusted root.
+| Name | Value |
+| --- | --- |
+| `FWOS_UPSTREAM_ORIGIN` | the `https://….ts.net` address the script printed |
+| `FWOS_UPSTREAM_SECRET` | paste from the clipboard |
 
-## Step 4 — VPN for use outside the office
+Open https://familyoffice-ten.vercel.app/login, sign in, and scan the QR code
+with your authenticator app to set up 2FA.
 
-1. Open Tailscale on this PC and sign in with the family's account.
-2. Install Tailscale on each family phone and laptop, sign in with the same account.
-3. In the Tailscale admin page, use **DNS > Add a nameserver / MagicDNS** so
-   `familyoffice.local` resolves to this PC, or open the portal by this PC's Tailscale name.
-4. On phones, open the portal in the browser and choose **Add to Home Screen**.
+## After a restart
 
-No port forwarding on the office router is needed or allowed.
+Nothing to do. PostgreSQL, the portal and Tailscale start on their own. To
+check everything, run `deploy\windows\check.ps1`.
 
-## Every day
-
-- **After any restart** of this PC, run `start.ps1` as Administrator and enter
-  two unlock keys. Until then the portal cannot log anyone in or trade.
-- **Backups** run at 01:00 by themselves (Task Scheduler: *Family Wealth OS Backup*).
-- **Health check** any time: `check.ps1`. It confirms the vault is unlocked,
-  the portal answers, and the outgoing internet IP still matches the IP
-  registered with Angel.
-
-## Restore
+## Updating
 
 ```powershell
-pwsh -File "F:\Family Office\app\deploy\windows\restore.ps1" -BackupFile "F:\Family Office\backups\fwos-20261212-0100.zip.enc"
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\update.ps1"
 ```
 
-Add `-IncludeVault` to restore the vault as well, then run `start.ps1`.
-Test a restore once a month.
+## Backups
 
-## Updating the software
-
-Replace `F:\Family Office\app` with the new version (keep `F:\Family Office\secrets`
-and `fwos.env`), then in PowerShell 7 as Administrator:
+Every night at 01:00 the database is backed up, encrypted, into `backups\` and
+copied to your OneDrive folder. Keep a copy of `secrets\backup.key` on a USB
+drive in a safe. To restore:
 
 ```powershell
-cd "F:\Family Office\app\deploy"
-docker compose --env-file "F:\Family Office\fwos.env" build
-docker compose --env-file "F:\Family Office\fwos.env" run --rm migrate
-docker compose --env-file "F:\Family Office\fwos.env" run --rm seed
-pwsh -File ".\windows\start.ps1"
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\restore.ps1" -BackupFile "F:\Family Office\backups\fwos-db-20261215-0100.dump.enc"
 ```
 
-## Angel static IP
+## Admin password or lost 2FA
 
-All family accounts are registered on the office's one static IP, as decided.
-On each member's SmartAPI app (smartapi.angelone.in, **New Login**), set the
-primary static IP to the office IP. If Angel refuses an account because the IP
-is already used by another client, it needs Angel's written family-sharing
-request (with 2FA) or a second IP; the server can send that account's orders
-from a second IP later without other changes.
+```powershell
+cd "F:\Family Office\app"; $env:Path = "F:\Family Office\runtime\node;$env:Path"
+$env:DATABASE_URL = Get-Content "F:\Family Office\secrets\database_url" -Raw
+npm run admin:create
+```
+
+Enter the same email to reset the password; 2FA is set up again at the next sign-in.
