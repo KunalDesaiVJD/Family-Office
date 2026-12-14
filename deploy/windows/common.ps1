@@ -23,6 +23,7 @@ $script:ServerDir   = Join-Path $AppDir '.next\standalone'   # built portal
 $script:PgService   = 'FamilyWealthOS-Postgres'
 $script:PortalTask  = 'Family Wealth OS Portal'
 $script:EngineTask  = 'Family Wealth OS Angel Engine'
+$script:BackupTask  = 'Family Wealth OS Backup'
 $script:PortalPort  = 3000
 $script:DbName      = 'family_wealth_os'
 $script:DbUser      = 'fwos'
@@ -127,10 +128,51 @@ function Stop-NodeTask([string]$TaskName, [string]$CommandMatch) {
 function Stop-Portal { Stop-NodeTask $PortalTask '*server.js*' }
 function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 
+# The background tasks run as SYSTEM, which cannot use a per-user or Microsoft
+# Store copy of PowerShell 7. Use (and if needed install) the all-users copy.
+function Get-PwshPath {
+    $machine = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+    if (Test-Path $machine) { return $machine }
+    Write-Warn2 'Installing PowerShell 7 for all users (the background tasks need it).'
+    winget install --id Microsoft.PowerShell -e --source winget --scope machine --accept-source-agreements --accept-package-agreements | Out-Host
+    if (-not (Test-Path $machine)) {
+        throw "PowerShell 7 is not at $machine. Install the MSI from https://aka.ms/powershell-release?tag=stable and re-run."
+    }
+    return $machine
+}
+
+function New-FwosTaskAction([string]$Script) {
+    New-ScheduledTaskAction -Execute (Get-PwshPath) -WorkingDirectory $PSScriptRoot `
+        -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSScriptRoot\$Script`""
+}
+
 # Register a task that starts at boot as SYSTEM and restarts if it stops.
 function Register-BootTask([string]$TaskName, [string]$Script) {
-    $action   = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\$Script`""
     $trigger  = New-ScheduledTaskTrigger -AtStartup
-    $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+    $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $TaskName -Action (New-FwosTaskAction $Script) -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+}
+
+function Register-BackupTask {
+    $trigger = New-ScheduledTaskTrigger -Daily -At 1:00am
+    Register-ScheduledTask -TaskName $BackupTask -Action (New-FwosTaskAction 'backup.ps1') -Trigger $trigger -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+}
+
+# Start both background tasks and wait (up to 60 s) for the portal to answer.
+function Start-FwosTasks {
+    Start-ScheduledTask -TaskName $PortalTask
+    Start-ScheduledTask -TaskName $EngineTask
+    $headers = @{ 'x-fwos-proxy-secret' = (Get-SecretFile 'proxy_secret') }
+    for ($i = 0; $i -lt 30; $i++) {
+        try { Invoke-WebRequest -Uri "http://127.0.0.1:$PortalPort/login" -Headers $headers -TimeoutSec 5 | Out-Null; return $true }
+        catch { Start-Sleep -Seconds 2 }
+    }
+    return $false
+}
+
+# First lines of every background script: log that it started, and log any
+# error before exiting, so a failed start is never silent.
+function Write-TaskLog([string]$Log, [string]$Text) {
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text)
 }

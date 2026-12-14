@@ -44,7 +44,7 @@ function vaultKey(config: EngineConfig): Buffer {
     "$k = [Security.Cryptography.ProtectedData]::Unprotect($b, $null, [Security.Cryptography.DataProtectionScope]::LocalMachine)",
     "[Convert]::ToBase64String($k)",
   ].join("; ");
-  const out = execFileSync("pwsh.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
+  const out = execFileSync(process.env.FWOS_PWSH || "pwsh.exe", ["-NoProfile", "-NonInteractive", "-Command", script], {
     encoding: "utf8",
     windowsHide: true,
   });
