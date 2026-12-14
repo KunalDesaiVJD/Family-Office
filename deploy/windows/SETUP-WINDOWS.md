@@ -80,6 +80,17 @@ needed, because the tasks run as SYSTEM), restarts them and shows each task's
 last result and log lines. Logs are in `F:\Family Office\logs`
 (`fwos-portal-yyyymmdd.log`, `fwos-engine-yyyymmdd.log`).
 
+## Changing the Vercel link key
+
+If the key in FWOS_UPSTREAM_SECRET may have been seen by anyone, replace it:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\rotate-proxy-secret.ps1"
+```
+
+It makes a new key, restarts the portal and copies the key to the clipboard.
+Paste it into FWOS_UPSTREAM_SECRET in Vercel and redeploy.
+
 ## Updating
 
 ```powershell
