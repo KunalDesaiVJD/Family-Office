@@ -7,11 +7,27 @@ import { TaxCentreClient } from "@/components/tax/TaxCentreClient";
 import { BrokerPnlPanel } from "@/components/tax/BrokerPnlPanel";
 import { getPortfolioData, listImportBatches } from "@/server/data/portfolio";
 import { getPnlStatements } from "@/server/data/brokerStatements";
+import { buildTaxView, parseTaxParams } from "@/lib/tax/taxView";
 
 export const metadata: Metadata = { title: "Tax Centre" };
 
-export default async function TaxCentrePage() {
-  const [{ ledger, trades }, batches, angelPnl] = await Promise.all([getPortfolioData(), listImportBatches(), getPnlStatements()]);
+export default async function TaxCentrePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const [{ ledger, trades }, batches, angelPnl, sp] = await Promise.all([
+    getPortfolioData(),
+    listImportBatches(),
+    getPnlStatements(),
+    searchParams,
+  ]);
+  const { filters, limit } = parseTaxParams(sp);
+  const view = buildTaxView(
+    { closedLots: ledger.closedLots, openLots: ledger.openLots, holdings: ledger.accountHoldings, trades },
+    filters,
+    limit,
+  );
   const pendingReview = batches
     .filter((b) => b.status === "awaiting_review" || b.status === "validated")
     .reduce((sum, b) => sum + Math.max(b.invalidRows + b.duplicateRows, b.totalRows - b.importedRows), 0);
@@ -37,14 +53,7 @@ export default async function TaxCentrePage() {
         }
       />
 
-      <TaxCentreClient
-        closedLots={ledger.closedLots}
-        openLots={ledger.openLots}
-        holdings={ledger.accountHoldings}
-        trades={trades}
-        batches={batches}
-        pendingReview={pendingReview}
-      />
+      <TaxCentreClient view={view} filters={filters} batches={batches} pendingReview={pendingReview} />
 
       <BrokerPnlPanel statements={angelPnl.statements} realised={angelPnl.realised} dividends={angelPnl.dividends} />
     </div>

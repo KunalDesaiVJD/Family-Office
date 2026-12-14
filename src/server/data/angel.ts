@@ -81,7 +81,7 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
     const [orders, trades, positions, brokerTrades, ledger] = await Promise.all([
       db.order.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { createdAt: "desc" }, take: 200 }),
       db.trade.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { tradedAt: "desc" }, take: 200 }),
-      db.positionSnapshot.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { symbol: "asc" } }),
+      latestPositions(tenantId, ids),
       getBrokerTrades(),
       getBrokerLedger(),
     ]);
@@ -177,7 +177,9 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
           charges: Math.round((t.brokerage + t.otherCharges) * 100) / 100,
           source: sourceLabel[t.source],
         })),
-      ].sort((a, b) => b.time.localeCompare(a.time)),
+      ]
+        .sort((a, b) => b.time.localeCompare(a.time))
+        .filter(perAccountCap(BROKER_HUB_ROWS_PER_ACCOUNT)),
       positions: positions.map((p) => ({
         account: label.get(p.brokerAccountId) ?? p.brokerAccountId,
         symbol: p.symbol,
@@ -187,7 +189,7 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
         ltp: num(p.ltp),
         pnl: num(p.pnl),
       })),
-      ledger: ledger.map((e) => ({
+      ledger: ledger.filter(perAccountCap(BROKER_HUB_ROWS_PER_ACCOUNT)).map((e) => ({
         account: e.account,
         date: e.date,
         particulars: e.description,
@@ -208,5 +210,36 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
       funds: { availableCash: cash, net: cash, utilised: 0, collateral: 0, payin: 0 },
       lastSyncedAt,
     };
+  });
+}
+
+/**
+ * Broker Hub shows the latest rows per account; the full history lives in
+ * the Tax Centre and the imported statements. Keeps the page small (it sent
+ * 767 KB on 14 Dec 2026) and stops it slowing down as history grows.
+ */
+export const BROKER_HUB_ROWS_PER_ACCOUNT = 300;
+
+function perAccountCap(max: number) {
+  const seen = new Map<string, number>();
+  return (row: { account: string }) => {
+    const n = (seen.get(row.account) ?? 0) + 1;
+    seen.set(row.account, n);
+    return n <= max;
+  };
+}
+
+/** Only each account's newest position snapshot, not every 5-minute sync ever saved. */
+async function latestPositions(tenantId: string, ids: string[]) {
+  const db = getDb();
+  const latest = await db.positionSnapshot.groupBy({
+    by: ["brokerAccountId"],
+    where: { tenantId, brokerAccountId: { in: ids } },
+    _max: { asOf: true },
+  });
+  if (latest.length === 0) return [];
+  return db.positionSnapshot.findMany({
+    where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })) },
+    orderBy: { symbol: "asc" },
   });
 }

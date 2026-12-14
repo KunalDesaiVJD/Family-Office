@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useTransition } from "react";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   Badge,
   Button,
@@ -20,7 +21,7 @@ import {
   formatPreciseINR,
   maskClientCode,
 } from "@/lib/format";
-import { getFinancialYear } from "@/lib/portfolio/financialYear";
+import { TAX_PAGE_ROWS, type RealisedSummaryRow, type TaxFilterKey, type TaxFilters, type TaxView } from "@/lib/tax/taxView";
 import type {
   ClosedLot,
   GainType,
@@ -31,10 +32,8 @@ import type {
 } from "@/lib/portfolio/types";
 
 interface Props {
-  closedLots: ClosedLot[];
-  openLots: OpenLot[];
-  holdings: HoldingRow[];
-  trades: NormalizedTrade[];
+  view: TaxView;
+  filters: TaxFilters;
   batches: TradeImportBatch[];
   pendingReview: number;
 }
@@ -59,10 +58,6 @@ const signed = (v: number) => (
   </span>
 );
 const gainBadge = (g: GainType) => <Badge tone={gainTone[g]}>{g}</Badge>;
-
-function uniq(values: (string | undefined)[]): string[] {
-  return [...new Set(values.filter((v): v is string => Boolean(v)))].sort();
-}
 
 function Select({
   label,
@@ -96,130 +91,45 @@ function Select({
   );
 }
 
-export function TaxCentreClient({ closedLots, openLots, holdings, trades, batches, pendingReview }: Props) {
-  const [fy, setFy] = useState(ALL);
-  const [owner, setOwner] = useState(ALL);
-  const [pan, setPan] = useState(ALL);
-  const [broker, setBroker] = useState(ALL);
-  const [client, setClient] = useState(ALL);
-  const [symbol, setSymbol] = useState(ALL);
-  const [isin, setIsin] = useState(ALL);
-  const [gainType, setGainType] = useState(ALL);
-  const [source, setSource] = useState(ALL);
+export function TaxCentreClient({ view, filters, batches, pendingReview }: Props) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const params = useSearchParams();
+  const [pending, startTransition] = useTransition();
 
-  const eq = (v: string, f: string) => f === ALL || v === f;
-
-  const filteredClosed = useMemo(
-    () =>
-      closedLots.filter(
-        (l) =>
-          eq(l.financialYear, fy) &&
-          eq(l.accountOwner, owner) &&
-          eq(l.panId, pan) &&
-          eq(l.brokerAccountId, broker) &&
-          eq(l.clientCode, client) &&
-          eq(l.tradingSymbol, symbol) &&
-          eq(l.isin, isin) &&
-          eq(l.gainType, gainType),
-      ),
-    [closedLots, fy, owner, pan, broker, client, symbol, isin, gainType],
-  );
-
-  const filteredOpen = useMemo(
-    () =>
-      openLots.filter(
-        (l) =>
-          eq(l.accountOwner, owner) &&
-          eq(l.panId, pan) &&
-          eq(l.brokerAccountId, broker) &&
-          eq(l.clientCode, client) &&
-          eq(l.tradingSymbol, symbol) &&
-          eq(l.isin, isin),
-      ),
-    [openLots, owner, pan, broker, client, symbol, isin],
-  );
-
-  const filteredHoldings = useMemo(
-    () =>
-      holdings
-        .filter(
-          (h) =>
-            eq(h.accountOwner ?? "", owner) &&
-            eq(h.panId ?? "", pan) &&
-            eq(h.brokerAccountId ?? "", broker) &&
-            eq(h.clientCode ?? "", client) &&
-            eq(h.tradingSymbol, symbol) &&
-            eq(h.isin, isin),
-        )
-        .map((h) => ({ ...h, id: `${h.brokerAccountId ?? ""}|${h.clientCode ?? ""}|${h.isin}` })),
-    [holdings, owner, pan, broker, client, symbol, isin],
-  );
-
-  const filteredTrades = useMemo(
-    () =>
-      trades.filter(
-        (t) =>
-          eq(getFinancialYear(t.tradeDateTime).key, fy) &&
-          eq(t.accountOwner, owner) &&
-          eq(t.panId, pan) &&
-          eq(t.brokerAccountId, broker) &&
-          eq(t.clientCode, client) &&
-          eq(t.tradingSymbol, symbol) &&
-          eq(t.isin, isin) &&
-          eq(t.source, source),
-      ),
-    [trades, fy, owner, pan, broker, client, symbol, isin, source],
-  );
-
-  // KPIs recomputed over the filtered closed/open sets.
-  const kpi = useMemo(() => {
-    let realised = 0;
-    let stcg = 0;
-    let ltcg = 0;
-    let charges = 0;
-    for (const l of filteredClosed) {
-      realised += l.realisedGainLoss;
-      charges += l.allocatedBuyCharges + l.allocatedSellCharges;
-      if (l.gainType === "STCG") stcg += l.realisedGainLoss;
-      else if (l.gainType === "LTCG") ltcg += l.realisedGainLoss;
+  // Filters live in the address bar; the office server filters and pages.
+  const go = (patch: Record<string, string | null>) => {
+    const next = new URLSearchParams(params.toString());
+    for (const [k, v] of Object.entries(patch)) {
+      if (v === null || v === ALL) next.delete(k);
+      else next.set(k, v);
     }
-    const unrealised = filteredHoldings
-      .filter((h) => h.priceStatus === "priced")
-      .reduce((s, h) => s + (h.unrealisedGain ?? 0), 0);
-    return { realised, stcg, ltcg, charges, unrealised };
-  }, [filteredClosed, filteredHoldings]);
+    const qs = next.toString();
+    startTransition(() => router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false }));
+  };
+  const setFilter = (k: TaxFilterKey) => (v: string) => go({ [k]: v, rows: null });
+  const value = (k: TaxFilterKey) => filters[k] ?? ALL;
+  const showMore = () => go({ rows: String(view.limit + TAX_PAGE_ROWS * 4) });
 
-  // Realised gains summary grouped by FY × gain type.
-  const realisedSummary = useMemo(() => {
-    const map = new Map<string, { id: string; financialYear: string; gainType: GainType; gain: number; count: number }>();
-    for (const l of filteredClosed) {
-      const key = `${l.financialYear}|${l.gainType}`;
-      const row = map.get(key) ?? { id: key, financialYear: l.financialYear, gainType: l.gainType, gain: 0, count: 0 };
-      row.gain += l.realisedGainLoss;
-      row.count += 1;
-      map.set(key, row);
-    }
-    return [...map.values()].sort((a, b) => a.financialYear.localeCompare(b.financialYear));
-  }, [filteredClosed]);
+  const { kpi, options: opts, realisedSummary, totals } = view;
+  const filteredHoldings = view.holdings;
+  const filteredOpen = view.openLots;
+  const filteredClosed = view.closedLots;
+  const filteredTrades = view.trades;
+  const hasData = view.hasData;
+  const more = (shown: number, total: number) =>
+    total > shown ? (
+      <div className="flex items-center justify-between border-t border-line px-5 py-3 text-sm text-muted">
+        <span>
+          Showing {formatNumber(shown)} of {formatNumber(total)}
+        </span>
+        <Button variant="outline" size="sm" onClick={showMore} disabled={pending}>
+          Show more
+        </Button>
+      </div>
+    ) : null;
 
-  const opts = useMemo(
-    () => ({
-      fy: uniq(closedLots.map((l) => l.financialYear)),
-      owner: uniq([...closedLots.map((l) => l.accountOwner), ...openLots.map((l) => l.accountOwner)]),
-      pan: uniq([...closedLots.map((l) => l.panId), ...openLots.map((l) => l.panId)]),
-      broker: uniq([...closedLots.map((l) => l.brokerAccountId), ...openLots.map((l) => l.brokerAccountId)]),
-      client: uniq([...closedLots.map((l) => l.clientCode), ...openLots.map((l) => l.clientCode)]),
-      symbol: uniq([...closedLots.map((l) => l.tradingSymbol), ...openLots.map((l) => l.tradingSymbol)]),
-      isin: uniq([...closedLots.map((l) => l.isin), ...openLots.map((l) => l.isin)]),
-      gainType: uniq(closedLots.map((l) => l.gainType)),
-      source: uniq(trades.map((t) => t.source)),
-    }),
-    [closedLots, openLots, trades],
-  );
-
-  const hasData = closedLots.length > 0 || openLots.length > 0;
-
-  const realisedCols: DataTableColumn<(typeof realisedSummary)[number]>[] = [
+  const realisedCols: DataTableColumn<RealisedSummaryRow>[] = [
     { key: "financialYear", header: "Financial Year", render: (_v, r) => strong(r.financialYear) },
     { key: "gainType", header: "Gain Type", render: (_v, r) => gainBadge(r.gainType) },
     { key: "count", header: "Lots", align: "right", render: (_v, r) => num(r.count) },
@@ -321,15 +231,15 @@ export function TaxCentreClient({ closedLots, openLots, holdings, trades, batche
   }
 
   return (
-    <div className="space-y-8">
+    <div className={`space-y-8 transition-opacity ${pending ? "opacity-60" : ""}`} aria-busy={pending}>
       {/* KPI cards */}
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <MetricCard label="Total Realised Gain" value={formatCompactINR(kpi.realised)} tone={kpi.realised >= 0 ? "positive" : "negative"} sublabel="Filtered closed lots" icon={<Icon name="funds" size={18} />} />
         <MetricCard label="STCG" value={formatCompactINR(kpi.stcg)} sublabel="Short-term" icon={<Icon name="broker" size={18} />} />
         <MetricCard label="LTCG" value={formatCompactINR(kpi.ltcg)} tone="positive" sublabel="Long-term" icon={<Icon name="funds" size={18} />} />
         <MetricCard label="Unrealised Gain" value={formatCompactINR(kpi.unrealised)} tone={kpi.unrealised >= 0 ? "positive" : "negative"} sublabel="Priced holdings" icon={<Icon name="sparkle" size={18} />} />
-        <MetricCard label="Open Lots" value={formatNumber(filteredOpen.length)} sublabel="Currently held" icon={<Icon name="documents" size={18} />} />
-        <MetricCard label="Sold Lots" value={formatNumber(filteredClosed.length)} sublabel="Closed positions" icon={<Icon name="check" size={18} />} />
+        <MetricCard label="Open Lots" value={formatNumber(kpi.openLots)} sublabel="Currently held" icon={<Icon name="documents" size={18} />} />
+        <MetricCard label="Sold Lots" value={formatNumber(kpi.closedLots)} sublabel="Closed positions" icon={<Icon name="check" size={18} />} />
         <MetricCard label="Total Charges" value={formatCompactINR(kpi.charges)} tone="warning" sublabel="Allocated to lots" icon={<Icon name="tax" size={18} />} />
         <MetricCard label="Trades Pending Review" value={formatNumber(pendingReview)} tone={pendingReview > 0 ? "warning" : "default"} sublabel="Awaiting import review" icon={<Icon name="alert" size={18} />} />
       </div>
@@ -337,15 +247,15 @@ export function TaxCentreClient({ closedLots, openLots, holdings, trades, batche
       {/* Filters */}
       <Card title="Filters" description="Narrow the schedules by year, entity, account or instrument.">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
-          <Select label="Financial Year" value={fy} onChange={setFy} options={opts.fy} />
-          <Select label="Family Member" value={owner} onChange={setOwner} options={opts.owner} />
-          <Select label="PAN" value={pan} onChange={setPan} options={opts.pan} />
-          <Select label="Broker Account" value={broker} onChange={setBroker} options={opts.broker} />
-          <Select label="Client Code" value={client} onChange={setClient} options={opts.client} render={maskClientCode} />
-          <Select label="Symbol" value={symbol} onChange={setSymbol} options={opts.symbol} />
-          <Select label="ISIN" value={isin} onChange={setIsin} options={opts.isin} />
-          <Select label="Gain Type" value={gainType} onChange={setGainType} options={opts.gainType} />
-          <Select label="Source" value={source} onChange={setSource} options={opts.source} />
+          <Select label="Financial Year" value={value("fy")} onChange={setFilter("fy")} options={opts.fy} />
+          <Select label="Family Member" value={value("owner")} onChange={setFilter("owner")} options={opts.owner} />
+          <Select label="PAN" value={value("pan")} onChange={setFilter("pan")} options={opts.pan} />
+          <Select label="Broker Account" value={value("broker")} onChange={setFilter("broker")} options={opts.broker} />
+          <Select label="Client Code" value={value("client")} onChange={setFilter("client")} options={opts.client} render={maskClientCode} />
+          <Select label="Symbol" value={value("symbol")} onChange={setFilter("symbol")} options={opts.symbol} />
+          <Select label="ISIN" value={value("isin")} onChange={setFilter("isin")} options={opts.isin} />
+          <Select label="Gain Type" value={value("gainType")} onChange={setFilter("gainType")} options={opts.gainType} />
+          <Select label="Source" value={value("source")} onChange={setFilter("source")} options={opts.source} />
         </div>
       </Card>
 
@@ -378,19 +288,23 @@ export function TaxCentreClient({ closedLots, openLots, holdings, trades, batche
 
       <Card title="Unrealised Holdings" description="Open positions valued at latest price (where available)." padded={false}>
         <DataTable columns={holdingCols} rows={filteredHoldings} emptyMessage="No holdings for the current filters." />
+        {more(filteredHoldings.length, totals.holdings)}
       </Card>
 
       <div className="grid gap-6 xl:grid-cols-2">
         <Card title="Open Lots" description="FIFO buy lots still held." padded={false}>
           <DataTable columns={openCols} rows={filteredOpen} rowKey="buyTradeId" emptyMessage="No open lots." />
+          {more(filteredOpen.length, totals.openLots)}
         </Card>
         <Card title="Closed Lots" description="Matched buy → sell lots with realised gain." padded={false}>
           <DataTable columns={closedCols} rows={filteredClosed} emptyMessage="No closed lots." />
+          {more(filteredClosed.length, totals.closedLots)}
         </Card>
       </div>
 
       <Card title="Trade History" description="Normalised trade book across all imported sources." padded={false}>
         <DataTable columns={tradeCols} rows={filteredTrades} emptyMessage="No trades for the current filters." />
+        {more(filteredTrades.length, totals.trades)}
       </Card>
 
       <Card title="Import Batches" description="Historical trade imports feeding the ledger." padded={false}>
