@@ -21,6 +21,7 @@ import { instrumentsFresh, refreshInstruments } from "./instruments";
 import { MarketFeed } from "./market";
 import { OrderWorker } from "./orders";
 import { syncAccount } from "./sync";
+import { startTradingTools } from "./tradingTools";
 import { importDirs, ReportWatcher } from "../importers/watcher";
 
 const db = new PrismaClient();
@@ -104,6 +105,7 @@ async function main(): Promise<void> {
     await worker.sendCancels();
   });
   every(3_000, "Order tracking", () => worker.trackOpen());
+  startTradingTools(db, sessions, every);
   every(1_000, "Live quotes", quietly("Live quotes", () => market.refreshQuotes()));
   every(1_000, "Charts", () => market.refreshCandles());
 }
