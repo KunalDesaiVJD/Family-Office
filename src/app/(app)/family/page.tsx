@@ -133,7 +133,7 @@ export default async function FamilyPage() {
     (sum, member) => sum + member.netWorth,
     0,
   );
-  const activePans = new Set(familyMembers.map((member) => member.pan)).size;
+  const activePans = new Set(familyMembers.map((member) => member.pan).filter(Boolean)).size;
   const onboardingCount = familyMembers.filter(
     (member) => member.status === "onboarding",
   ).length;

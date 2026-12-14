@@ -2,20 +2,18 @@ import "server-only";
 
 import { cache } from "react";
 
-import { getDb, isDatabaseConfigured } from "./db";
+import { getSession } from "./auth/session";
+import { isDatabaseConfigured } from "./db";
 
 /**
- * Resolves the tenant for the current request. Until portal sign-in is wired
- * to the database, the tenant comes from FWOS_TENANT_SLUG (server-only) or
- * NEXT_PUBLIC_DEFAULT_TENANT. Returns null when no database is connected or
- * the tenant row does not exist yet, so screens render their empty states.
+ * The tenant of the signed-in user. Every query is scoped by it, so one
+ * tenant can never read another's rows. Returns null when nobody is signed in
+ * or no database is connected, and screens then render their empty states.
  */
 export const getCurrentTenantId = cache(async (): Promise<string | null> => {
   if (!isDatabaseConfigured()) return null;
-  const slug = process.env.FWOS_TENANT_SLUG ?? process.env.NEXT_PUBLIC_DEFAULT_TENANT;
-  if (!slug) return null;
-  const tenant = await getDb().tenant.findUnique({ where: { slug }, select: { id: true } });
-  return tenant?.id ?? null;
+  const session = await getSession();
+  return session?.tenant.id ?? null;
 });
 
 /** Runs a tenant-scoped query, or returns the fallback when there is no tenant. */
@@ -26,4 +24,9 @@ export async function withTenant<T>(
   const tenantId = await getCurrentTenantId();
   if (!tenantId) return fallback;
   return query(tenantId);
+}
+
+/** Tenant that the sign-in form logs into (this deployment serves one tenant). */
+export function loginTenantSlug(): string | undefined {
+  return process.env.FWOS_TENANT_SLUG ?? process.env.NEXT_PUBLIC_DEFAULT_TENANT;
 }

@@ -48,11 +48,12 @@ Corporate-action tracking is a rules-based scheduled job, not an AI agent.
 The approved plan is "Family Wealth OS: Angel One trading and reporting plan"
 (Claude Doc, approved 12 Dec 2026), built in phases 0 to 7.
 
-Hosting: everything (portal, API, order worker, Postgres, Redis, vault) runs on
-the family's own physical office server. Angel One is called only from the
-office static IP (primary) and the second line (secondary). Remote users and
-the mobile web app reach the office server over VPN; no device ever calls
-Angel directly.
+Hosting (changed by Kunal, 14 Dec 2026): the portal runs on Vercel and all
+family data lives in Supabase Postgres. The trading engine (Angel login,
+sync and order worker) and its vault run only on the office PC, because
+Angel One is called only from the office static IP (primary) and the second
+line (secondary). The office PC writes balances, holdings, orders and trades
+to Supabase; Vercel and every device read from there and never call Angel.
 
 Rules:
 - Broker API calls happen only in the backend (`apps/api`), never the browser.
@@ -64,8 +65,8 @@ Rules:
   from the Funds Register. Track every order until executed, rejected or
   cancelled, and show a clear reason for each rejection.
 - Portal user passwords are stored only as salted hashes; 2FA is mandatory.
-  A portal user's own 2FA seed is stored only encrypted (AES-256-GCM) with a
-  key held in the office-server vault.
+  A portal user's own 2FA seed is stored only encrypted (AES-256-GCM) with
+  AUTH_ENCRYPTION_KEY, a server-only Vercel environment variable.
 - The one approved exception for broker secrets: each member's Angel API key,
   MPIN and TOTP seed for the automatic morning login live only in the
   encrypted vault on the office server. Never in git, the database, logs, the
