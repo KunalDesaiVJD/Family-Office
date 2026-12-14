@@ -9,7 +9,7 @@ import { PRODUCT_TYPES, segmentForExchange, validateTicket } from "@/lib/trading
 import { requireSession } from "@/server/auth/session";
 import { getDb } from "@/server/db";
 import { askEngine, type EngineAnswer } from "@/server/trading/askEngine";
-import { createLimitOrder } from "@/server/trading/createOrder";
+import { sendBasketLegs } from "@/server/trading/sendLegs";
 
 const PATH = "/broker-hub/baskets";
 export interface BasketState {
@@ -143,39 +143,7 @@ export async function submitBasket(_prev: BasketState, form: FormData): Promise<
   const claimed = await db.basket.updateMany({ where: { id: basket.id, status: "DRAFT" }, data: { status: "SUBMITTED", submittedAt: new Date() } });
   if (claimed.count === 0) return { error: "This basket was already sent." };
 
-  const legs = [...basket.legs].sort((a, b) => a.position - b.position);
-  const failures: string[] = [];
-  let queued = 0;
-  let waiting = 0;
-  for (const leg of legs) {
-    const res = await createLimitOrder(
-      { tenantId: tenant.id, user },
-      {
-        brokerAccountId: leg.brokerAccountId,
-        exchange: leg.exchange,
-        token: leg.symbolToken,
-        side: leg.side,
-        productType: leg.productType,
-        quantity: Number(leg.quantity),
-        limitPrice: Number(leg.limitPrice),
-      },
-      `Basket "${basket.name}". `,
-    );
-    if (res.ok) {
-      await db.basketLeg.update({ where: { id: leg.id }, data: { orderId: res.orderId } });
-      if (res.queued) queued++;
-      else waiting++;
-    } else {
-      failures.push(`${leg.symbol}: ${res.error}`);
-    }
-  }
-  await appendAudit(db, {
-    tenantId: tenant.id,
-    actor: user.email,
-    action: "BASKET_SUBMITTED",
-    entity: `Basket · ${basket.name} · ${basket.id}`,
-    detail: `${queued} queued, ${waiting} awaiting approval, ${failures.length} not accepted`,
-  });
+  const { queued, waiting, failures } = await sendBasketLegs({ tenantId: tenant.id, user }, basket.id, `Basket "${basket.name}". `);
   revalidatePath(PATH);
   revalidatePath("/broker-hub/trade");
   const summary = `${queued} queued for Angel, ${waiting} awaiting approval.`;

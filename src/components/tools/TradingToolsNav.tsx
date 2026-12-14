@@ -4,6 +4,7 @@ import { ROUTES } from "@/config/routes";
 
 const TOOLS = [
   { href: ROUTES.brokerTrade, label: "Trade" },
+  { href: ROUTES.stockView, label: "Stock View" },
   { href: ROUTES.optionChain, label: "Option Chain" },
   { href: ROUTES.marketMovers, label: "F&O Movers" },
   { href: ROUTES.gtt, label: "GTT Orders" },
