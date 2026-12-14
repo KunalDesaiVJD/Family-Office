@@ -97,9 +97,9 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
                   </div>
                 </div>
                 <div className="invisible absolute right-3 flex gap-1 group-hover:visible">
-                  <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "BUY"); }} className="h-8 rounded-lg bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-40">B</button>
-                  <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "SELL"); }} className="h-8 rounded-lg bg-red-500 px-3 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-40">S</button>
-                  <button type="button" aria-label={`Remove ${w.symbol}`} onClick={(e) => { e.stopPropagation(); void onRemove(w.id); }} className="h-8 rounded-lg border border-line bg-white px-2 text-xs text-muted hover:text-ink">✕</button>
+                  <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "BUY"); }} className="h-8 rounded-xl bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-40">B</button>
+                  <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "SELL"); }} className="h-8 rounded-xl bg-red-500 px-3 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-40">S</button>
+                  <button type="button" aria-label={`Remove ${w.symbol}`} onClick={(e) => { e.stopPropagation(); void onRemove(w.id); }} className="h-8 rounded-xl border border-line bg-white px-2 text-xs text-muted hover:text-ink">✕</button>
                 </div>
               </li>
             ))}

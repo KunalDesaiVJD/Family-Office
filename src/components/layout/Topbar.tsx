@@ -1,6 +1,9 @@
 "use client";
 
+import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { screenTitle } from "@/lib/nav";
 import { Badge } from "@/components/ui/Badge";
 import { useAuth } from "@/auth/AuthContext";
 import { signOut } from "@/app/login/actions";
@@ -29,17 +32,32 @@ export function Topbar({ onMenuClick }: TopbarProps) {
   const tenantName = session.tenant.name;
   const userName = session.user.name;
   const userInitials = initialsOf(userName);
+  const title = screenTitle(usePathname());
+  // Like a native large-title screen: the small bar title fades in once the
+  // page's own large title has scrolled away.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 72);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
 
   return (
-    <header className="sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md sm:px-6">
-      {/* Mobile menu toggle */}
+    <header className="fw-glass sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-slate-900/[0.06] px-4 pt-[env(safe-area-inset-top)] sm:px-8 lg:px-12">
+      {/* Phones: app-style bar with the screen title in the middle */}
       <button
         onClick={onMenuClick}
-        className="flex h-11 w-11 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink lg:hidden"
-        aria-label="Open navigation"
+        className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-br from-brand-blue to-brand-green text-white shadow-sm lg:hidden"
+        aria-label="Open menu"
       >
-        <Icon name="menu" size={20} />
+        <Icon name="shield" size={18} />
       </button>
+      <p className={`pointer-events-none absolute inset-x-16 bottom-0 flex h-16 items-center justify-center truncate text-[17px] font-semibold tracking-[-0.01em] text-ink transition-opacity duration-300 sm:hidden ${
+          scrolled ? "opacity-100" : "opacity-0"
+        }`}>
+        {title}
+      </p>
 
       {/* Search */}
       <div className="relative hidden max-w-md flex-1 sm:block">
@@ -50,14 +68,14 @@ export function Topbar({ onMenuClick }: TopbarProps) {
           type="text"
           disabled
           placeholder="Search members, accounts, exceptions…"
-          className="h-9 w-full rounded-lg border border-line bg-slate-50 pl-9 pr-3 text-sm text-ink placeholder:text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-blue/30"
+          className="h-9 w-full rounded-full border-0 bg-slate-900/[0.045] pl-9 pr-4 text-sm text-ink placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-blue/15"
         />
       </div>
 
       <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
         {/* Tenant switcher (single tenant today; SaaS-ready) */}
-        <button className="hidden items-center gap-2 rounded-lg border border-line bg-white px-3 py-1.5 text-sm text-ink hover:bg-slate-50 md:flex">
-          <span className="flex h-5 w-5 items-center justify-center rounded bg-brand-navy text-[10px] font-semibold text-white">
+        <button className="hidden h-9 items-center gap-2 rounded-full bg-white px-2 pr-3 text-[13px] font-medium text-ink shadow-[0_0_0_1px_rgba(17,24,39,0.08)] transition-colors hover:bg-slate-50 md:flex">
+          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-navy text-[10px] font-semibold text-white">
             {initialsOf(tenantName)}
           </span>
           <span className="max-w-[9rem] truncate">{tenantName}</span>
@@ -73,7 +91,7 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         {/* Notifications */}
         <button
-          className="relative flex h-9 w-9 items-center justify-center rounded-lg text-muted hover:bg-slate-100 hover:text-ink"
+          className="relative hidden h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:flex"
           aria-label="Notifications"
         >
           <Icon name="bell" size={18} />
@@ -82,19 +100,19 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         {/* User */}
         <div className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-navy to-brand-royal text-xs font-semibold text-white">
+          <span className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-br from-brand-navy to-brand-royal text-xs font-semibold text-white ring-2 ring-white">
             {userInitials}
           </span>
           <div className="hidden leading-tight sm:block">
-            <p className="text-sm font-medium text-ink">{userName}</p>
+            <p className="text-[13px] font-medium text-ink">{userName}</p>
             <p className="text-[11px] text-muted">{roleLabel}</p>
           </div>
         </div>
 
-        <form action={signOut}>
+        <form action={signOut} className="hidden sm:block">
           <button
             type="submit"
-            className="flex h-9 items-center rounded-lg px-2 text-sm text-muted hover:bg-slate-100 hover:text-ink"
+            className="flex h-9 items-center rounded-full px-3 text-[13px] font-medium text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink"
           >
             Sign out
           </button>

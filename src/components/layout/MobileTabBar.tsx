@@ -16,14 +16,14 @@ const isActive = (pathname: string, href: string) =>
 export function MobileTabBar({ onMoreClick }: MobileTabBarProps) {
   const pathname = usePathname();
   const itemClass = (active: boolean) =>
-    `flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 text-[11px] font-medium transition-colors ${
+    `flex min-h-[3.5rem] flex-1 flex-col items-center justify-center gap-1 text-[10.5px] font-medium transition-colors duration-200 ${
       active ? "text-brand-blue" : "text-muted hover:text-ink"
     }`;
 
   return (
     <nav
       aria-label="Primary"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md lg:hidden"
+      className="fw-glass fixed inset-x-0 bottom-0 z-40 border-t border-slate-900/[0.06] pb-[env(safe-area-inset-bottom)] lg:hidden"
     >
       <ul className="mx-auto flex max-w-lg">
         {mobileTabs.map((tab) => {

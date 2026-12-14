@@ -43,15 +43,15 @@ export function ModuleCard({
   const cfg = statusConfig[status];
 
   const inner = (
-    <div className="group flex h-full flex-col rounded-xl2 border border-line bg-white p-5 shadow-card transition-all hover:-translate-y-0.5 hover:border-brand-blue/30 hover:shadow-soft">
+    <div className="group flex h-full flex-col rounded-xl2 bg-white p-6 shadow-card transition duration-300 ease-smooth hover:-translate-y-0.5 hover:shadow-soft">
       <div className="flex items-start justify-between">
         <div className="flex items-center gap-3">
           {icon && (
-            <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-brand-navy/5 text-brand-navy">
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl bg-brand-navy/[0.05] text-brand-navy">
               <Icon name={icon} size={18} />
             </span>
           )}
-          <h3 className="text-sm font-semibold text-ink">{title}</h3>
+          <h3 className="text-[15px] font-semibold text-ink">{title}</h3>
         </div>
         <Badge tone={cfg.tone} dot>
           {cfg.label}
@@ -70,7 +70,7 @@ export function ModuleCard({
               {progress}%
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
+          <div className="h-1 w-full overflow-hidden rounded-full bg-slate-100">
             <div
               className={`h-full rounded-full ${barByStatus[status]}`}
               style={{ width: `${progress}%` }}
@@ -79,10 +79,10 @@ export function ModuleCard({
         </div>
       )}
 
-      <div className="mt-4 flex items-center justify-between border-t border-line pt-3">
+      <div className="mt-5 flex items-center justify-between border-t border-slate-100 pt-4">
         <span className="text-xs text-muted">{meta ?? ""}</span>
         {href && (
-          <span className="flex items-center gap-1 text-xs font-medium text-brand-blue transition-colors group-hover:text-brand-royal">
+          <span className="flex items-center gap-1 text-[13px] font-medium text-brand-blue transition-transform duration-300 ease-smooth group-hover:translate-x-0.5">
             Open
             <Icon name="chevronRight" size={14} />
           </span>

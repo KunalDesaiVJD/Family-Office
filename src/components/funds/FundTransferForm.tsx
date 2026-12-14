@@ -6,8 +6,7 @@ import { Button } from "@/components/ui";
 import { FUND_MODES } from "@/lib/funds/fundModes";
 import { reportFundTransfer, type FundFormState } from "@/app/(app)/funds-register/actions";
 
-const field = "h-10 w-full rounded-lg border border-line bg-white px-3 text-sm text-ink focus:border-brand-blue focus:outline-none";
-const labelCls = "mb-1 block text-xs font-medium text-muted";
+import { fieldClass as field, labelClass as labelCls } from "@/components/ui/form";
 
 export interface FundAccountOption {
   id: string;

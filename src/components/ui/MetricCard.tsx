@@ -23,13 +23,13 @@ export interface MetricCardProps {
 }
 
 const accentByTone: Record<MetricTone, string> = {
-  default: "text-brand-blue bg-blue-50",
-  positive: "text-emerald-600 bg-emerald-50",
-  negative: "text-red-600 bg-red-50",
-  warning: "text-amber-600 bg-amber-50",
+  default: "text-brand-blue bg-brand-blue/[0.07]",
+  positive: "text-emerald-600 bg-emerald-500/10",
+  negative: "text-red-600 bg-red-500/10",
+  warning: "text-amber-600 bg-amber-500/[0.12]",
 };
 
-const barByTone: Record<MetricTone, string> = {
+const dotByTone: Record<MetricTone, string> = {
   default: "bg-brand-blue",
   positive: "bg-emerald-500",
   negative: "bg-red-500",
@@ -37,15 +37,15 @@ const barByTone: Record<MetricTone, string> = {
 };
 
 const deltaStyles: Record<DeltaDirection, string> = {
-  up: "text-emerald-600",
-  down: "text-red-600",
-  flat: "text-muted",
+  up: "text-emerald-600 bg-emerald-500/10",
+  down: "text-red-600 bg-red-500/10",
+  flat: "text-muted bg-slate-500/[0.08]",
 };
 
 const deltaGlyph: Record<DeltaDirection, string> = {
-  up: "▲",
-  down: "▼",
-  flat: "•",
+  up: "↑",
+  down: "↓",
+  flat: "→",
 };
 
 /** Compact executive KPI card, with an optional emphasis treatment. */
@@ -61,50 +61,49 @@ export function MetricCard({
   footer,
 }: MetricCardProps) {
   const interactive = href
-    ? "transition-all hover:-translate-y-0.5 hover:border-brand-blue/30 hover:shadow-soft"
+    ? "transition duration-300 ease-smooth hover:-translate-y-0.5 hover:shadow-soft"
     : "";
 
   const content = (
     <div
-      className={`relative h-full overflow-hidden rounded-xl2 border border-line bg-white p-5 shadow-card ${interactive}`}
+      className={`relative flex h-full flex-col rounded-[18px] bg-white p-4 shadow-card sm:rounded-xl2 sm:p-6 ${interactive}`}
     >
-      {emphasis && (
-        <span
-          className={`absolute inset-x-0 top-0 h-1 ${barByTone[tone]}`}
-          aria-hidden="true"
-        />
-      )}
-      <div className="flex items-start justify-between">
-        <p className="text-xs font-medium uppercase tracking-wide text-muted">
+      <div className="flex items-start justify-between gap-3">
+        <p className="flex items-center gap-2 min-w-0 text-[12px] font-medium leading-4 text-muted sm:text-[13px] sm:leading-5">
+          {emphasis && (
+            <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dotByTone[tone]}`} aria-hidden="true" />
+          )}
           {label}
         </p>
         {icon && (
           <span
-            className={`flex h-9 w-9 items-center justify-center rounded-lg ${accentByTone[tone]}`}
+            className={`hidden h-8 w-8 shrink-0 items-center justify-center rounded-full sm:flex ${accentByTone[tone]}`}
           >
             {icon}
           </span>
         )}
       </div>
       <p
-        className={`mt-3 font-semibold tracking-tight text-ink ${
-          emphasis ? "text-3xl" : "text-2xl"
+        className={`mt-2.5 break-words font-semibold sm:mt-4 tabular-nums tracking-[-0.025em] text-ink ${
+          emphasis
+            ? "text-[1.5rem] leading-8 sm:text-[2rem] sm:leading-10"
+            : "text-[1.375rem] leading-7 sm:text-[1.75rem] sm:leading-9"
         }`}
       >
         {value}
       </p>
-      <div className="mt-2 flex items-center gap-2">
+      <div className="mt-2 flex flex-wrap items-center gap-2">
         {delta && (
           <span
-            className={`text-xs font-semibold ${deltaStyles[delta.direction]}`}
+            className={`rounded-full px-2 py-0.5 text-[12px] font-semibold tabular-nums ${deltaStyles[delta.direction]}`}
           >
             {deltaGlyph[delta.direction]} {delta.value}
           </span>
         )}
-        {sublabel && <span className="text-xs text-muted">{sublabel}</span>}
+        {sublabel && <span className="text-[12px] leading-4 text-muted sm:text-[13px]">{sublabel}</span>}
       </div>
       {footer && (
-        <div className="mt-4 border-t border-line pt-3 text-xs text-muted">
+        <div className="mt-4 border-t border-slate-100 pt-3 text-[12px] text-muted">
           {footer}
         </div>
       )}
