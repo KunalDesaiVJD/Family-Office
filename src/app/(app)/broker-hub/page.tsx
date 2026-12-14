@@ -29,6 +29,9 @@ export default async function BrokerHubPage() {
             <Button href={ROUTES.brokerTrade} leftIcon={<Icon name="broker" size={16} />}>
               Trade
             </Button>
+            <Button variant="outline" href={ROUTES.orders}>
+              Orders
+            </Button>
             <Button variant="outline" href={ROUTES.ledger} leftIcon={<Icon name="tally" size={16} />}>
               Ledger
             </Button>

@@ -16,6 +16,7 @@ export const ROUTES = {
   killSwitch: "/broker-hub/kill-switch",
   stockView: "/broker-hub/stock",
   ledger: "/broker-hub/ledger",
+  orders: "/broker-hub/orders",
   angelApi: "/broker-hub/angel-api",
   fundsRegister: "/funds-register",
   mutualFunds: "/mutual-funds",

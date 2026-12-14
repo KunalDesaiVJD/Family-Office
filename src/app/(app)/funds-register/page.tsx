@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 
 import { Badge, Button, Card, DataTable, PageHeader } from "@/components/ui";
 import { FundTransferForm } from "@/components/funds/FundTransferForm";
+import { ROUTES } from "@/config/routes";
 import { deleteFundTransfer } from "./actions";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { listBrokerAccounts } from "@/server/data/brokers";
@@ -95,7 +96,12 @@ export default async function FundsRegisterPage() {
         eyebrow="Wealth"
         title="Funds Register"
         description="Report every deposit into, or withdrawal from, an Angel account with its date. Before each order the portal checks Angel's live funds; when Angel and this register disagree, you are asked to report the missing entry."
-        actions={<Button variant="primary" href="#report">Report a deposit or withdrawal</Button>}
+        actions={
+          <>
+            <Button variant="outline" href={ROUTES.ledger}>Angel ledger</Button>
+            <Button variant="primary" href="#report">Report a deposit or withdrawal</Button>
+          </>
+        }
       />
 
       <Card
