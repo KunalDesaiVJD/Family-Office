@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { StockLink } from "@/components/stock/StockLink";
 import { Badge } from "@/components/ui";
 import { formatDateTime } from "@/lib/format";
 import { PRODUCT_LABELS, type DbOrderStatus } from "@/lib/trading/angelRules";
@@ -9,18 +10,9 @@ import type { HoldingView, PositionView } from "@/server/data/market";
 import type { InstrumentOption, TradeOrderRow } from "@/server/data/trading";
 import { pct, price, rupees, signed, tone } from "./format";
 import { OrderActions } from "./OrderActions";
+import { ORDER_STATUS } from "@/lib/trading/orderStatus";
 
-export const ORDER_STATUS: Record<DbOrderStatus, { label: string; tone: "neutral" | "info" | "success" | "warning" | "danger" | "brand" }> = {
-  DRAFT: { label: "Draft", tone: "neutral" },
-  PENDING_APPROVAL: { label: "Awaiting approval", tone: "warning" },
-  QUEUED: { label: "Queued", tone: "info" },
-  SUBMITTING: { label: "Sending", tone: "info" },
-  PLACED: { label: "Open at Angel", tone: "brand" },
-  PARTIALLY_FILLED: { label: "Part filled", tone: "brand" },
-  EXECUTED: { label: "Executed", tone: "success" },
-  REJECTED: { label: "Rejected", tone: "danger" },
-  CANCELLED: { label: "Cancelled", tone: "neutral" },
-};
+export { ORDER_STATUS };
 
 const OPEN: DbOrderStatus[] = ["PENDING_APPROVAL", "QUEUED", "SUBMITTING", "PLACED", "PARTIALLY_FILLED"];
 
@@ -174,6 +166,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                         <div className="font-semibold text-ink">{h.symbol}</div>
                         <div className="text-xs text-muted">{h.account}</div>
                       </button>
+                      <StockLink symbol={h.symbol} className="mt-0.5 block text-xs font-medium text-brand-blue dark:text-blue-300">Family view ›</StockLink>
                     </td>
                     <td className={`${td} text-right`}>{h.quantity.toLocaleString("en-IN")}</td>
                     <td className={`${td} text-right`}>{price(h.avgPrice)}</td>
@@ -251,7 +244,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                 <div className="min-w-0">
                   <div className="text-[15px]">
                     <span className={o.side === "BUY" ? "font-semibold text-up" : "font-semibold text-down"}>{o.side === "BUY" ? "Buy" : "Sell"}</span>{" "}
-                    <span className="font-semibold text-ink">{o.symbol}</span>
+                    <StockLink symbol={o.symbol} />
                   </div>
                   <div className="text-xs text-muted">{o.account} · {o.quantity.toLocaleString("en-IN")}{o.filledQuantity ? ` (${o.filledQuantity.toLocaleString("en-IN")} filled)` : ""} @ {price(o.limitPrice)}</div>
                 </div>
@@ -283,7 +276,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
                   <td className="px-4 py-3 text-muted">{formatDateTime(o.createdAt)}</td>
                   <td className="px-4 py-3">
                     <span className={o.side === "BUY" ? "font-semibold text-up" : "font-semibold text-down"}>{o.side === "BUY" ? "Buy" : "Sell"}</span>{" "}
-                    <span className="font-semibold text-ink">{o.symbol}</span>
+                    <StockLink symbol={o.symbol} />
                     <div className="text-xs text-muted">{o.account} · {PRODUCT_LABELS[o.productType] ?? o.productType}{o.createdByName ? ` · by ${o.createdByName}` : ""}</div>
                   </td>
                   <td className={`${td} text-right`}>{o.quantity.toLocaleString("en-IN")}{o.filledQuantity ? ` (${o.filledQuantity.toLocaleString("en-IN")})` : ""}</td>

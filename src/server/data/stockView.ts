@@ -200,3 +200,41 @@ async function latestHoldingsFor(tenantId: string) {
     ltp: num(r.ltp),
   }));
 }
+
+export interface StockOrderRow {
+  id: string;
+  account: string;
+  side: "BUY" | "SELL";
+  quantity: number;
+  filled: number;
+  limitPrice: number | null;
+  averagePrice: number | null;
+  status: string;
+  reason: string;
+  at: string;
+}
+
+/** The latest orders for one share across every family account. */
+export async function getStockOrders(symbol: string): Promise<StockOrderRow[]> {
+  const tenantId = await getCurrentTenantId();
+  if (!tenantId) return [];
+  const base = baseSymbol(symbol);
+  const rows = await getDb().order.findMany({
+    where: { tenantId, symbol: { in: [base, `${base}-EQ`, `${base}-BE`] } },
+    orderBy: { createdAt: "desc" },
+    take: 25,
+    include: { brokerAccount: { select: { ownerName: true, clientCode: true, member: { select: { name: true } } } } },
+  });
+  return rows.map((o) => ({
+    id: o.id,
+    account: `${o.brokerAccount.member?.name ?? o.brokerAccount.ownerName} · ${o.brokerAccount.clientCode}`,
+    side: o.side,
+    quantity: num(o.quantity),
+    filled: num(o.filledQuantity),
+    limitPrice: o.limitPrice === null ? null : num(o.limitPrice),
+    averagePrice: o.averagePrice === null ? null : num(o.averagePrice),
+    status: o.status,
+    reason: o.statusReason ?? o.brokerStatusText ?? "",
+    at: (o.placedAt ?? o.createdAt).toISOString(),
+  }));
+}

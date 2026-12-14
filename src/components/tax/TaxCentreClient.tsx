@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLink } from "@/components/stock/StockLink";
 import { useTransition } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
@@ -138,7 +139,7 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
 
   const holdingCols: DataTableColumn<HoldingRow>[] = [
     { key: "accountOwner", header: "Owner", render: (_v, r) => strong(r.accountOwner ?? "—") },
-    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => strong(r.tradingSymbol) },
+    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.tradingSymbol} /> },
     { key: "isin", header: "ISIN", render: (_v, r) => muted(r.isin) },
     { key: "quantity", header: "Qty", align: "right", render: (_v, r) => num(r.quantity) },
     { key: "avgCost", header: "Avg Cost", align: "right", render: (_v, r) => money(r.avgCost) },
@@ -160,7 +161,7 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
 
   const openCols: DataTableColumn<OpenLot>[] = [
     { key: "accountOwner", header: "Owner", render: (_v, r) => strong(r.accountOwner) },
-    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => strong(r.tradingSymbol) },
+    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.tradingSymbol} /> },
     { key: "buyDate", header: "Buy Date", render: (_v, r) => muted(formatDate(r.buyDate)) },
     { key: "remainingQuantity", header: "Open Qty", align: "right", render: (_v, r) => num(r.remainingQuantity) },
     { key: "buyPrice", header: "Buy Price", align: "right", render: (_v, r) => money(r.buyPrice) },
@@ -170,7 +171,7 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
 
   const closedCols: DataTableColumn<ClosedLot>[] = [
     { key: "accountOwner", header: "Owner", render: (_v, r) => strong(r.accountOwner) },
-    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => strong(r.tradingSymbol) },
+    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.tradingSymbol} /> },
     { key: "quantitySold", header: "Qty", align: "right", render: (_v, r) => num(r.quantitySold) },
     { key: "buyDate", header: "Buy", render: (_v, r) => muted(formatDate(r.buyDate)) },
     { key: "sellDate", header: "Sell", render: (_v, r) => muted(formatDate(r.sellDate)) },
@@ -183,7 +184,7 @@ export function TaxCentreClient({ view, filters, batches, pendingReview }: Props
   const tradeCols: DataTableColumn<NormalizedTrade>[] = [
     { key: "tradeDateTime", header: "Date", render: (_v, r) => muted(formatDate(r.tradeDateTime)) },
     { key: "accountOwner", header: "Owner", render: (_v, r) => strong(r.accountOwner) },
-    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => strong(r.tradingSymbol) },
+    { key: "tradingSymbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.tradingSymbol} /> },
     {
       key: "transactionType",
       header: "Side",

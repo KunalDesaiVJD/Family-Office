@@ -1,5 +1,6 @@
 "use client";
 
+import { stockHref } from "@/lib/portfolio/stockHref";
 import Link from "next/link";
 import { useState } from "react";
 
@@ -163,8 +164,14 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
                 <li key={q.key} className="flex items-center justify-between rounded-2xl bg-raised px-4 py-3">
                   <span className="text-sm font-semibold text-ink">{q.symbol}</span>
                   <span className="text-right tabular-nums">
-                    <span className="block text-[15px] font-semibold text-ink"><FlashPrice value={q.ltp} /></span>
-                    <span className={`text-xs font-medium ${tone(q.change)}`}>{signed(q.change)} ({pct(q.changePct)})</span>
+                    {(q.ltp ?? 0) > 0 ? (
+                      <>
+                        <span className="block text-[15px] font-semibold text-ink"><FlashPrice value={q.ltp} /></span>
+                        <span className={`text-xs font-medium ${tone(q.change)}`}>{signed(q.change)} ({pct(q.changePct)})</span>
+                      </>
+                    ) : (
+                      <span className="text-xs text-muted">Waiting for the feed</span>
+                    )}
                   </span>
                 </li>
               ))}
@@ -183,7 +190,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
             <ul className="divide-y divide-line">
               {movers.map((w) => (
                 <li key={w.id}>
-                  <Link href={ROUTES.brokerTrade} className="flex items-center justify-between gap-3 py-3">
+                  <Link href={stockHref(w.symbol)} prefetch={false} className="flex items-center justify-between gap-3 py-3">
                     <span className="min-w-0">
                       <span className="block truncate text-[15px] font-semibold text-ink">{w.symbol}</span>
                       <span className="block truncate text-xs text-muted">{w.exchange} · {w.name}</span>

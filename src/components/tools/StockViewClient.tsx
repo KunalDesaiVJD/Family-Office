@@ -11,6 +11,7 @@ import { splitQuantity, type QuantityMode } from "@/lib/portfolio/stockView";
 import type { QuoteView } from "@/server/data/market";
 import type { HeldStock, StockAccountRow } from "@/server/data/stockView";
 import type { InstrumentOption } from "@/server/data/trading";
+import { STOCK_TRADE_EVENT } from "@/components/stock/StockMarketPanel";
 import { InstrumentPicker, fieldCls, labelCls } from "./InstrumentPicker";
 
 const signed = (n: number) => `${n >= 0 ? "+" : "-"}${formatINR(Math.abs(n))}`;
@@ -79,6 +80,19 @@ export function StockAccountsAndOrder({ instrument, accounts, totals }: Props) {
   useEffect(() => {
     if (side === "BUY" && mode === "HOLDING") setMode("SAME");
   }, [side, mode]);
+  // Buy / Sell at the top of the Stock page open this card on that side.
+  useEffect(() => {
+    const onTrade = (e: Event) => {
+      const s = (e as CustomEvent<{ side: "BUY" | "SELL" }>).detail?.side;
+      if (s !== "BUY" && s !== "SELL") return;
+      setSide(s);
+      if (s === "SELL" && selected.size === 0) setSelected(new Set(tradable.filter((a) => heldBy(a) > 0).map((a) => a.brokerAccountId)));
+      document.getElementById("stock-order")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener(STOCK_TRADE_EVENT, onTrade);
+    return () => window.removeEventListener(STOCK_TRADE_EVENT, onTrade);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected, accounts]);
   useEffect(() => {
     if (!price && ltp) setPrice(String(ltp));
   }, [ltp, price]);
@@ -201,6 +215,7 @@ export function StockAccountsAndOrder({ instrument, accounts, totals }: Props) {
         <p className="px-4 py-2 text-xs text-muted sm:px-6">* Angel&apos;s average, shown where our books have no purchase for that account yet.</p>
       </Card>
 
+      <div id="stock-order" className="scroll-mt-24" />
       <Card title="Trade in every ticked account" description="One limit order per account, sent together. Each one still passes the kill switch, the user's limits and the approval rules.">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>

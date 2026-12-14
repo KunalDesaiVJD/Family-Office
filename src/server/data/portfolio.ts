@@ -39,12 +39,14 @@ const ledgerMemo = new Map<string, { fingerprint: string; data: PortfolioData }>
 async function portfolioFingerprint(tenantId: string): Promise<string> {
   const db = getDb();
   const where = { tenantId };
-  const [t, h, b] = await Promise.all([
+  // Imported statements (contract notes, trade reports) change the books too.
+  const [t, h, b, s] = await Promise.all([
     db.trade.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
     db.holdingSnapshot.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
     db.brokerAccount.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
+    db.brokerTrade.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
   ]);
-  return [t, h, b].map((a) => `${a._count._all}:${a._max.updatedAt?.getTime() ?? 0}`).join("|");
+  return [t, h, b, s].map((a) => `${a._count._all}:${a._max.updatedAt?.getTime() ?? 0}`).join("|");
 }
 
 /**

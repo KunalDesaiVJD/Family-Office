@@ -1,12 +1,16 @@
 import type { Metadata } from "next";
 
-import { Card, DataTable, EmptyState, PageHeader, type DataTableColumn } from "@/components/ui";
+import { Badge, Button, Card, DataTable, EmptyState, PageHeader, type DataTableColumn } from "@/components/ui";
+import { StockMarketPanel } from "@/components/stock/StockMarketPanel";
+import { ORDER_STATUS } from "@/lib/trading/orderStatus";
+import type { DbOrderStatus } from "@/lib/trading/angelRules";
+import { formatDateTime } from "@/lib/format";
 import { StockAccountsAndOrder, StockPicker } from "@/components/tools/StockViewClient";
 import { TradingToolsNav } from "@/components/tools/TradingToolsNav";
 import { ROUTES } from "@/config/routes";
 import { formatDate, formatINR, formatNumber } from "@/lib/format";
 import { requireSession } from "@/server/auth/session";
-import { getStockView, listHeldStocks, type StockLotRow, type StockTradeRow } from "@/server/data/stockView";
+import { getStockOrders, getStockView, listHeldStocks, type StockLotRow, type StockOrderRow, type StockTradeRow } from "@/server/data/stockView";
 import { getMarketData } from "@/server/data/market";
 import { pct, signed, tone } from "@/components/trading/terminal/format";
 import Link from "next/link";
@@ -32,6 +36,27 @@ const tradeColumns: DataTableColumn<StockTradeRow>[] = [
   { key: "source", header: "From", render: (v) => <span className="text-xs text-muted">{SOURCE[String(v)] ?? String(v)}</span> },
 ];
 
+const orderColumns: DataTableColumn<StockOrderRow>[] = [
+  { key: "at", header: "Time", render: (v) => <span className="text-muted">{formatDateTime(String(v))}</span> },
+  { key: "account", header: "Account" },
+  { key: "side", header: "Side", render: (v) => <span className={v === "BUY" ? "font-semibold text-up" : "font-semibold text-down"}>{v === "BUY" ? "Buy" : "Sell"}</span> },
+  { key: "quantity", header: "Qty (filled)", align: "right", render: (_v, r) => `${formatNumber(r.quantity)}${r.filled ? ` (${formatNumber(r.filled)})` : ""}` },
+  { key: "limitPrice", header: "Limit / avg", align: "right", render: (_v, r) => `${r.limitPrice === null ? "–" : formatNumber(r.limitPrice, 2)}${r.averagePrice ? ` / ${formatNumber(r.averagePrice, 2)}` : ""}` },
+  {
+    key: "status",
+    header: "Status",
+    render: (_v, r) => {
+      const st = ORDER_STATUS[r.status as DbOrderStatus] ?? { label: r.status, tone: "neutral" as const };
+      return (
+        <div>
+          <Badge tone={st.tone} dot>{st.label}</Badge>
+          {r.reason && <div className="mt-1 max-w-[22rem] text-xs text-muted">{r.reason}</div>}
+        </div>
+      );
+    },
+  },
+];
+
 const lotColumns: DataTableColumn<StockLotRow>[] = [
   { key: "buyDate", header: "Bought on", render: (v) => formatDate(String(v)) },
   { key: "account", header: "Account" },
@@ -44,9 +69,10 @@ const lotColumns: DataTableColumn<StockLotRow>[] = [
 export default async function StockViewPage({ searchParams }: { searchParams: Promise<{ s?: string }> }) {
   const { user, tenant } = await requireSession();
   const { s } = await searchParams;
-  const [held, view, market] = await Promise.all([
+  const [held, view, orders, market] = await Promise.all([
     listHeldStocks(),
     s ? getStockView(s) : Promise.resolve(null),
+    s ? getStockOrders(s) : Promise.resolve([] as StockOrderRow[]),
     s ? Promise.resolve(null) : getMarketData(tenant.id, user.id).catch(() => null),
   ]);
   // Family holdings at the latest Angel prices, one row per share across all demats.
@@ -66,15 +92,33 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        eyebrow="Broker Hub · Trading tools"
-        title={base ? `Stock View · ${base}` : "Stock View"}
-        description="One share across every family demat: quantity in each account, every purchase and sale, cost price, and one order to several accounts at once."
-      />
-      <TradingToolsNav active={ROUTES.stockView} />
-      <Card>
-        <StockPicker held={held} current={base} />
-      </Card>
+      {view ? (
+        <PageHeader
+          eyebrow="Stock"
+          title={base}
+          description="This share across every family account: price, chart, who holds it at what cost, orders, and one order to several accounts. Orders go to Angel only from the office PC."
+          actions={
+            <Button variant="outline" href={ROUTES.stockView}>
+              All family holdings
+            </Button>
+          }
+        />
+      ) : (
+        <>
+          <PageHeader
+            eyebrow="Broker Hub · Trading tools"
+            title="Stock View"
+            description="One share across every family demat: quantity in each account, every purchase and sale, cost price, and one order to several accounts at once."
+          />
+          <TradingToolsNav active={ROUTES.stockView} />
+        </>
+      )}
+      {view?.instrument && <StockMarketPanel instrument={view.instrument} base={base} />}
+      {!view && (
+        <Card>
+          <StockPicker held={held} current={base} />
+        </Card>
+      )}
 
       {!view && family.length > 0 && (
         <Card padded={false} title="Family holdings" description={`${family.length} shares across every demat · ${formatINR(familyValue)} at Angel prices · gain ${signed(familyValue - familyCost)}${familyCost ? ` (${pct(((familyValue - familyCost) / familyCost) * 100)})` : ""}`}>
@@ -114,11 +158,17 @@ export default async function StockViewPage({ searchParams }: { searchParams: Pr
 
       {view && (
         <>
+          <Card padded={false} title="Orders" description="The latest orders for this share in every family account, with Angel's reason for any rejection.">
+            <DataTable columns={orderColumns} rows={orders} emptyMessage="No orders for this share yet." />
+          </Card>
           <Card padded={false} title="Shares still held, by purchase" description="Open purchase lots in first-in, first-out order: the cost price used for capital gains. Over 365 days is long term.">
             <DataTable columns={lotColumns} rows={view.lots} emptyMessage="No open purchases in our books for this stock." />
           </Card>
           <Card padded={false} title="Every purchase and sale" description="From contract notes, Angel trade reports and orders placed through the portal. Newest first.">
             <DataTable columns={tradeColumns} rows={view.trades} emptyMessage="No trades recorded for this stock yet. Import contract notes on the Trade Import screen." />
+          </Card>
+          <Card title="Another share">
+            <StockPicker held={held} current={base} />
           </Card>
         </>
       )}

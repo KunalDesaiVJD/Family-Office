@@ -1,5 +1,6 @@
 "use client";
 
+import { StockLink } from "@/components/stock/StockLink";
 import { useState, type ReactNode } from "react";
 import {
   Card,
@@ -56,7 +57,6 @@ const TABS: { key: string; label: string; icon: IconName }[] = [
   { key: "orders", label: "Orders", icon: "documents" },
   { key: "trades", label: "Trades", icon: "check" },
   { key: "positions", label: "Positions", icon: "sparkle" },
-  { key: "ledger", label: "Ledger", icon: "tally" },
   { key: "sync", label: "Sync Logs", icon: "sync" },
 ];
 
@@ -82,7 +82,7 @@ const cinr = (v: number) => <span className="tabular-nums text-ink">{formatCompa
 
 const holdingCols: DataTableColumn<AngelHolding>[] = [
   { key: "account", header: "Account", render: (_v, r) => strong(r.account) },
-  { key: "symbol", header: "Symbol", render: (_v, r) => strong(r.symbol) },
+  { key: "symbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.symbol} /> },
   { key: "quantity", header: "Qty", align: "right", render: (_v, r) => numCell(r.quantity) },
   { key: "ltp", header: "LTP", align: "right", render: (_v, r) => inr(r.ltp) },
   { key: "value", header: "Value", align: "right", render: (_v, r) => cinr(r.value) },
@@ -92,7 +92,7 @@ const holdingCols: DataTableColumn<AngelHolding>[] = [
 
 const orderCols: DataTableColumn<AngelOrder>[] = [
   { key: "account", header: "Account", render: (_v, r) => strong(r.account) },
-  { key: "symbol", header: "Symbol", render: (_v, r) => strong(r.symbol) },
+  { key: "symbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.symbol} /> },
   { key: "side", header: "Side", render: (_v, r) => <Badge tone={sideBadge[r.side] ?? "neutral"}>{r.side}</Badge> },
   { key: "orderType", header: "Type", render: (_v, r) => muted(r.orderType) },
   { key: "quantity", header: "Qty", align: "right", render: (_v, r) => numCell(r.quantity) },
@@ -103,7 +103,7 @@ const orderCols: DataTableColumn<AngelOrder>[] = [
 
 const tradeCols: DataTableColumn<AngelTrade>[] = [
   { key: "account", header: "Account", render: (_v, r) => strong(r.account) },
-  { key: "symbol", header: "Symbol", render: (_v, r) => strong(r.symbol) },
+  { key: "symbol", header: "Symbol", render: (_v, r) => <StockLink symbol={r.symbol} /> },
   { key: "side", header: "Side", render: (_v, r) => <Badge tone={sideBadge[r.side] ?? "neutral"}>{r.side}</Badge> },
   { key: "quantity", header: "Qty", align: "right", render: (_v, r) => numCell(r.quantity) },
   { key: "price", header: "Price", align: "right", render: (_v, r) => inr(r.price) },
@@ -320,19 +320,6 @@ export function BrokerHubTabs(props: Props) {
           </div>
           <Card padded={false}>
             <DataTable columns={positionCols} rows={filt(positions)} emptyMessage="No positions for this account." />
-          </Card>
-        </div>
-      )}
-
-      {/* Ledger */}
-      {tab === "ledger" && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm text-muted">{filt(ledger).length} ledger entries (latest 300 per account)</p>
-            {filterBar}
-          </div>
-          <Card padded={false}>
-            <DataTable columns={ledgerCols} rows={filt(ledger)} emptyMessage="No ledger entries for this account." />
           </Card>
         </div>
       )}
