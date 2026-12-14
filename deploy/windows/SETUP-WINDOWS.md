@@ -44,10 +44,17 @@ On GitHub, open the repository, switch to the branch you were given, choose
 
 ## Step 2 — Install
 
-Open **PowerShell 7 as Administrator** and run (replace the IP):
+Open **PowerShell 7 as Administrator** (not the older Windows PowerShell).
+First find the office line's public IP, the one registered with Angel:
 
 ```powershell
-pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.ps1" -StaticIp 203.0.113.10
+Invoke-RestMethod https://api.ipify.org
+```
+
+Then run the installer with that IP in place of `<your-static-ip>`:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.ps1" -StaticIp <your-static-ip>
 ```
 
 - If Docker Desktop is missing, the script installs it and asks you to restart
@@ -60,6 +67,13 @@ pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.
   They are not saved anywhere, and if two are lost the vault cannot be opened.
 - It creates `secrets\backup.key`. **Copy it to a USB drive kept in a safe.**
   Without it, backups cannot be restored on another PC.
+- It asks you for your portal login: email, name and a password of at least
+  12 characters with letters and numbers (typed hidden). At your first sign-in
+  the portal shows a setup key for Google or Microsoft Authenticator; every
+  sign-in after that needs the 6-digit code.
+- To add another admin, or reset a forgotten password and 2FA, run
+  `docker compose --env-file "F:\Family Office\fwos.env" run --rm create-admin`
+  from `F:\Family Office\app\deploy`.
 
 ## Step 3 — Point the portal name at this PC
 
@@ -109,6 +123,7 @@ and `fwos.env`), then in PowerShell 7 as Administrator:
 cd "F:\Family Office\app\deploy"
 docker compose --env-file "F:\Family Office\fwos.env" build
 docker compose --env-file "F:\Family Office\fwos.env" run --rm migrate
+docker compose --env-file "F:\Family Office\fwos.env" run --rm seed
 pwsh -File ".\windows\start.ps1"
 ```
 

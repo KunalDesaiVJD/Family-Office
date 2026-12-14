@@ -10,7 +10,7 @@
   Before running: copy the repository into F:\Family Office\app (see SETUP-WINDOWS.md).
 
 .EXAMPLE
-  pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.ps1" -StaticIp 203.0.113.10
+  pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\install.ps1" -StaticIp <your-static-ip>
 #>
 param(
     # The office's static public IPv4, registered on every member's SmartAPI app.
@@ -65,6 +65,10 @@ if (-not (Test-Path (Join-Path $SecretsDir 'backup.key'))) {
     Write-Warn2 "A backup key was created in $SecretsDir\backup.key. Copy it to a USB drive kept in a safe: without it, backups cannot be restored on another PC."
 }
 if (-not (Test-Path (Join-Path $SecretsDir 'api_vault_token'))) { Set-SecretFile 'api_vault_token' 'pending' }
+if (-not (Test-Path (Join-Path $SecretsDir 'auth_encryption_key'))) {
+    # Encrypts each portal user's 2FA seed. Losing it means everyone re-enrols 2FA.
+    Set-SecretFile 'auth_encryption_key' ([Convert]::ToBase64String((New-RandomSecret 32)))
+}
 
 Write-Step 'Building and starting the database, cache and vault'
 Invoke-Compose build
@@ -74,8 +78,17 @@ Start-Sleep -Seconds 5
 Write-Step 'Initialising the vault'
 & "$PSScriptRoot\init-vault.ps1"
 
-Write-Step 'Applying the database schema'
+Write-Step 'Applying the database schema and reference data'
 Invoke-Compose run --rm migrate
+Invoke-Compose run --rm seed
+
+$adminFlag = Join-Path $Root 'admin-created.flag'
+if (-not (Test-Path $adminFlag)) {
+    Write-Step 'Portal sign-in'
+    Write-Warn2 'Create your Family Admin login now (email, name, password). 2FA is set up at first sign-in.'
+    Invoke-Compose run --rm create-admin
+    Set-Content -Path $adminFlag -Value (Get-Date -Format o)
+}
 
 Write-Step 'Starting the backend, portal and HTTPS proxy'
 Invoke-Compose up -d api web proxy
