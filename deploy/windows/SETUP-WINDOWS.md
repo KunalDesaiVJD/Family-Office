@@ -69,6 +69,17 @@ there when you are ready. Orders go to Angel only from this PC.
 Nothing to do. PostgreSQL, the portal, the Angel engine and Tailscale start on their own. To
 check everything, run `deploy\windows\check.ps1`.
 
+If the check says the portal or the Angel engine is not running, run:
+
+```powershell
+pwsh -ExecutionPolicy Bypass -File "F:\Family Office\app\deploy\windows\restart.ps1"
+```
+
+It re-registers both tasks with the all-users PowerShell 7 (installing it if
+needed, because the tasks run as SYSTEM), restarts them and shows each task's
+last result and log lines. Logs are in `F:\Family Office\logs`
+(`fwos-portal-yyyymmdd.log`, `fwos-engine-yyyymmdd.log`).
+
 ## Updating
 
 ```powershell

@@ -9,16 +9,21 @@
   it refuses any request without the Vercel proxy secret.
 #>
 . "$PSScriptRoot\common.ps1"
-Use-Runtime
-Set-PortalEnv
-$env:NODE_ENV = 'production'
-$env:HOSTNAME = '127.0.0.1'
-$env:PORT     = "$PortalPort"
-
-New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
 $log = Join-Path $LogDir ("fwos-portal-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
-Push-Location $ServerDir
+Write-TaskLog $log "Portal starting (PowerShell $($PSVersionTable.PSVersion), user $env:USERNAME)."
 try {
-    & node server.js *>> $log
-} finally { Pop-Location }
-exit $LASTEXITCODE
+    Use-Runtime
+    Set-PortalEnv
+    $env:NODE_ENV = 'production'
+    $env:HOSTNAME = '127.0.0.1'
+    $env:PORT     = "$PortalPort"
+    if (-not (Test-Path (Join-Path $ServerDir 'server.js'))) { throw "The portal is not built ($ServerDir\server.js is missing). Run update.ps1." }
+    Push-Location $ServerDir
+    try { & (Join-Path $NodeDir 'node.exe') server.js *>> $log }
+    finally { Pop-Location }
+    Write-TaskLog $log "Portal stopped (exit code $LASTEXITCODE)."
+    exit $LASTEXITCODE
+} catch {
+    Write-TaskLog $log "Portal could not start: $($_.Exception.Message)"
+    exit 1
+}

@@ -129,10 +129,9 @@ Write-Step 'Starting the portal and the Angel engine at every boot'
 Register-BootTask $PortalTask 'run-portal.ps1'
 Register-BootTask $EngineTask 'run-engine.ps1'
 Stop-Portal; Stop-Engine
-Start-ScheduledTask -TaskName $PortalTask
-Start-ScheduledTask -TaskName $EngineTask
-Write-Ok "Portal running on 127.0.0.1:$PortalPort (not reachable from the network directly)."
-Write-Ok 'Angel engine running. Add each Angel account with angel-vault.ps1 (see SETUP-WINDOWS.md).'
+if (Start-FwosTasks) { Write-Ok "Portal running on 127.0.0.1:$PortalPort (not reachable from the network directly)." }
+else { Write-Warn2 "Portal did not answer within a minute. The check at the end shows the reason from its log." }
+Write-Ok 'Angel engine started. Add each Angel account with angel-vault.ps1 (see SETUP-WINDOWS.md).'
 
 Write-Step 'Tailscale Funnel: the secure link from the Vercel site to this PC'
 if (-not (Get-Command tailscale -ErrorAction SilentlyContinue)) {
@@ -150,9 +149,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Tailscale Funnel did not start. Enable Funnel 
 $dns = ((& tailscale status --json | ConvertFrom-Json).Self.DNSName).TrimEnd('.')
 
 Write-Step 'Nightly encrypted backup at 01:00'
-$bAction  = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\backup.ps1`""
-$bTrigger = New-ScheduledTaskTrigger -Daily -At 1:00am
-Register-ScheduledTask -TaskName 'Family Wealth OS Backup' -Action $bAction -Trigger $bTrigger -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+Register-BackupTask
 Write-Ok 'Scheduled task "Family Wealth OS Backup" registered.'
 
 Write-Step 'Tidying F:\Family Office (leftovers from the earlier Docker setup)'

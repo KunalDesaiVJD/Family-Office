@@ -23,6 +23,7 @@ $script:ServerDir   = Join-Path $AppDir '.next\standalone'   # built portal
 $script:PgService   = 'FamilyWealthOS-Postgres'
 $script:PortalTask  = 'Family Wealth OS Portal'
 $script:EngineTask  = 'Family Wealth OS Angel Engine'
+$script:BackupTask  = 'Family Wealth OS Backup'
 $script:PortalPort  = 3000
 $script:DbName      = 'family_wealth_os'
 $script:DbUser      = 'fwos'
@@ -127,10 +128,81 @@ function Stop-NodeTask([string]$TaskName, [string]$CommandMatch) {
 function Stop-Portal { Stop-NodeTask $PortalTask '*server.js*' }
 function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 
+# The background tasks run as SYSTEM, which cannot use a per-user or Microsoft
+# Store copy of PowerShell 7. Use (and if needed install) the all-users copy.
+function Get-PwshPath {
+    $machine = Join-Path $env:ProgramFiles 'PowerShell\7\pwsh.exe'
+    if (Test-Path $machine) { return $machine }
+    Write-Warn2 'Installing PowerShell 7 for all users (from GitHub; the background tasks need it).'
+    # winget may pick the Store (MSIX) package, which SYSTEM cannot run, and recent
+    # releases ship no MSI, so install the signed x64 zip into Program Files.
+    $rel   = Invoke-RestMethod -Uri 'https://api.github.com/repos/PowerShell/PowerShell/releases/latest' -Headers @{ 'User-Agent' = 'fwos-install' }
+    $zip   = $rel.assets | Where-Object { $_.name -match '^PowerShell-[\d.]+-win-x64\.zip$' } | Select-Object -First 1
+    $sums  = $rel.assets | Where-Object { $_.name -eq 'hashes.sha256' } | Select-Object -First 1
+    if (-not $zip -or -not $sums) { throw 'Could not find the PowerShell 7 x64 zip and its hashes in the latest GitHub release.' }
+    New-Item -ItemType Directory -Force -Path $TempDir | Out-Null
+    $zipFile = Join-Path $TempDir 'fwos-powershell-x64.zip'
+    $unpack  = Join-Path $TempDir 'fwos-powershell-x64'
+    try {
+        Invoke-WebRequest -Uri $zip.browser_download_url -OutFile $zipFile
+        $hashes = (Invoke-WebRequest -Uri $sums.browser_download_url).Content
+        $line = ($hashes -split "`n") | Where-Object { $_ -match [regex]::Escape($zip.name) } | Select-Object -First 1
+        if (-not $line -or ($line -split '\s+')[0].ToUpper() -ne (Get-FileHash $zipFile -Algorithm SHA256).Hash) {
+            throw 'PowerShell zip checksum does not match the release hashes. Not installing.'
+        }
+        Expand-Archive -Path $zipFile -DestinationPath $unpack -Force
+        $sig = Get-AuthenticodeSignature (Join-Path $unpack 'pwsh.exe')
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { throw 'pwsh.exe is not signed by Microsoft. Not installing.' }
+        $target = Split-Path $machine
+        New-Item -ItemType Directory -Force -Path $target | Out-Null
+        Copy-Item (Join-Path $unpack '*') $target -Recurse -Force
+        $machinePath = [Environment]::GetEnvironmentVariable('Path', 'Machine')
+        if (($machinePath -split ';') -notcontains $target) {
+            [Environment]::SetEnvironmentVariable('Path', "$machinePath;$target", 'Machine')
+        }
+    } finally {
+        Remove-Item $zipFile -Force -ErrorAction SilentlyContinue
+        Remove-Item $unpack -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if (-not (Test-Path $machine)) {
+        throw "PowerShell 7 is still not at $machine. Install it from https://aka.ms/powershell-release?tag=stable and re-run."
+    }
+    Write-Ok "Installed $($zip.name) to $target."
+    return $machine
+}
+
+function New-FwosTaskAction([string]$Script) {
+    New-ScheduledTaskAction -Execute (Get-PwshPath) -WorkingDirectory $PSScriptRoot `
+        -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PSScriptRoot\$Script`""
+}
+
 # Register a task that starts at boot as SYSTEM and restarts if it stops.
 function Register-BootTask([string]$TaskName, [string]$Script) {
-    $action   = New-ScheduledTaskAction -Execute 'pwsh.exe' -Argument "-NoProfile -ExecutionPolicy Bypass -File `"$PSScriptRoot\$Script`""
     $trigger  = New-ScheduledTaskTrigger -AtStartup
-    $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable
-    Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+    $settings = New-ScheduledTaskSettingsSet -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $TaskName -Action (New-FwosTaskAction $Script) -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+}
+
+function Register-BackupTask {
+    $trigger = New-ScheduledTaskTrigger -Daily -At 1:00am
+    Register-ScheduledTask -TaskName $BackupTask -Action (New-FwosTaskAction 'backup.ps1') -Trigger $trigger -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
+}
+
+# Start both background tasks and wait (up to 60 s) for the portal to answer.
+function Start-FwosTasks {
+    Start-ScheduledTask -TaskName $PortalTask
+    Start-ScheduledTask -TaskName $EngineTask
+    $headers = @{ 'x-fwos-proxy-secret' = (Get-SecretFile 'proxy_secret') }
+    for ($i = 0; $i -lt 30; $i++) {
+        try { Invoke-WebRequest -Uri "http://127.0.0.1:$PortalPort/login" -Headers $headers -TimeoutSec 5 | Out-Null; return $true }
+        catch { Start-Sleep -Seconds 2 }
+    }
+    return $false
+}
+
+# First lines of every background script: log that it started, and log any
+# error before exiting, so a failed start is never silent.
+function Write-TaskLog([string]$Log, [string]$Text) {
+    New-Item -ItemType Directory -Force -Path $LogDir | Out-Null
+    Add-Content -Path $Log -Value ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text)
 }
