@@ -1,73 +1,46 @@
-# Angel One Connector Setup (Read-Only)
+# Angel One integration
 
-The `AngelOneConnector` (`apps/api/src/connectors/angelOne.ts`) integrates the
-**Angel One SmartAPI** in **read-only** mode. **Trading is disabled** — order
-placement/modification/cancellation are placeholders that always return
-`403 Trading is disabled in this version.`
+Angel One (SmartAPI) is called only by the **Angel engine** on the office PC
+(`apps/api/src/engine`, Task Scheduler "Family Wealth OS Angel Engine"), so
+every call, and every order, leaves from the office's static IP. The portal and
+the Vercel site never call Angel: they read what the engine writes to the
+database and queue orders for it.
 
-## Prerequisites
+## Keys
 
-1. An Angel One SmartAPI app (get an **API key** from the SmartAPI dashboard).
-2. Your **client code**.
-3. A TOTP secret for login — kept in a **secure vault**, NOT in this repo.
+Each account's client code, SmartAPI key, MPIN and TOTP seed are entered on the
+PC with `deploy\windows\angel-vault.ps1`. They are sealed with AES-256-GCM in
+`secrets\angel-vault.json`; the vault key is sealed with Windows DPAPI
+(LocalMachine) in `secrets\angel-vault-master.key`. They are never stored in
+git, the database, logs, `.env` files or the browser. The script links the
+client code to a family member (`BrokerAccount.credentialRef = vault:angel/<code>`).
 
-## Configure (server-side only)
+## What the engine does (India time)
 
-In `apps/api/.env` (or the host's secret manager):
+| When | What | SmartAPI |
+| --- | --- | --- |
+| First call of the day, and after any expired session | Login with MPIN and a TOTP code | `loginByPassword` |
+| Every 5 min, 08:45 to 23:45 (hourly otherwise) | Funds, holdings, positions, order book, fills | `getRMS`, `getAllHolding`, `getPosition`, `getOrderBook`, `getTradeBook` |
+| Every second | Send approved orders and cancellations | `margin/v1/batch`, `getRMS`, `placeOrder`, `cancelOrder` |
+| Every 3 sec | Track open orders until executed, rejected or cancelled | `order/v1/details/{uniqueorderid}` |
+| Daily | Instrument list | `OpenAPIScripMaster.json` |
+| 23:50 | Logout | `logout` |
 
-```
-ANGEL_API_BASE_URL=https://apiconnect.angelone.in
-ANGEL_API_KEY=<your-smartapi-key>
-ANGEL_CLIENT_CODE=<your-client-code>
-ANGEL_READ_ONLY_MODE=true
-```
+Calls are spaced to Angel's per-endpoint limits (counted per client code);
+place, modify and cancel share Angel's 9-per-second limit.
 
-When these are unset the connector reports `angelConfigured: false` and read
-calls return `503 NOT_CONFIGURED` — the app still builds and runs.
+## Order rules
 
-## Authentication flow (no secrets stored)
-
-```
-1. A secure vault holds the client code + MPIN + TOTP secret.
-2. An authorized server-side process generates a fresh TOTP and calls
-   POST /api/v1/broker/session (with X-Internal-Key) — from the backend, never
-   the browser.
-3. AngelOneConnector.authenticate({ clientCode, password, totp }) exchanges them
-   for jwtToken / refreshToken / feedToken. The PIN/OTP/TOTP are used once and
-   discarded — never persisted or logged.
-4. The short-lived session is cached server-side (sessionStore) keyed by tenant.
-5. Read endpoints use that session; refreshSession() renews it; logout() clears it.
-```
-
-## Read-only methods
-
-| Method | Angel endpoint |
-|---|---|
-| `authenticate` | `POST /rest/auth/angelbroking/user/v1/loginByPassword` |
-| `refreshSession` | `POST /rest/auth/angelbroking/jwt/v1/generateTokens` |
-| `getProfile` | `GET /rest/secure/angelbroking/user/v1/getProfile` |
-| `getHoldings` | `GET /rest/secure/angelbroking/portfolio/v1/getAllHolding` |
-| `getFunds` | `GET /rest/secure/angelbroking/user/v1/getRMS` |
-| `getPositions` | `GET /rest/secure/angelbroking/order/v1/getPosition` |
-| `getOrders` | `GET /rest/secure/angelbroking/order/v1/getOrderBook` |
-| `getTrades` | `GET /rest/secure/angelbroking/order/v1/getTradeBook` |
-| `getSymbolMaster` | public OpenAPI scrip master JSON (no auth) |
-| `logout` | `POST /rest/secure/angelbroking/user/v1/logout` |
-| `getLedger` | *no SmartAPI read-only endpoint* → returns `501 NOT_SUPPORTED` until a statement source is wired |
-
-## Disabled (always error)
-
-`placeOrder`, `modifyOrder`, `cancelOrder` →
-`403 { code: "TRADING_DISABLED", message: "Trading is disabled in this version." }`
-
-Re-enabling trading is a **deliberate future step**: it would require lifting
-`ANGEL_READ_ONLY_MODE`, implementing the order methods, and — importantly —
-routing every order through the platform's maker-checker **Approval** workflow.
-
-## Security summary
-
-- **No** PIN, OTP or TOTP secret is stored anywhere in the repo or DB.
-- **No** broker credentials are committed — API key/client code come from the
-  environment; login secrets from a vault at request time.
-- The frontend never receives tokens or secrets; it calls the backend, which
-  holds the session server-side.
+- Limit orders only, DAY validity, regular variety. Products: Delivery and
+  Intraday for equity; Carry forward and Intraday for F&O, currency, MCX.
+- The ticket checks lot size and tick size; the Control Panel grants and
+  approval policies decide whether the order is queued, needs checkers or is
+  blocked. A maker never approves their own order.
+- Nothing is sent while **Live trading** (feature flag `controlledTrading`) is
+  off. The Family Admin switches it on the Trade screen.
+- Before sending, the engine checks the PC's public IP equals the registered
+  static IP, checks Angel's margin and funds for a buy (blocking only when
+  Angel lacks funds, and pointing to the Funds Register), and checks the
+  holding for a delivery sell.
+- Every status change writes an `OrderEvent` row and a hash-chained audit entry.
+  Angel's rejection text is shown on the order.

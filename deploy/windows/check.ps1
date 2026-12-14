@@ -21,6 +21,13 @@ try {
     $failed = $true
 }
 
+Write-Step 'Angel engine'
+$engine = Get-ScheduledTask -TaskName $EngineTask -ErrorAction SilentlyContinue
+if ($engine -and $engine.State -eq 'Running') { Write-Ok 'Angel engine is running.' }
+else { Write-Warn2 "Angel engine is not running. Run: Start-ScheduledTask '$EngineTask'"; $failed = $true }
+$latestLog = Get-ChildItem $LogDir -Filter 'fwos-engine-*.log' -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+if ($latestLog) { Get-Content $latestLog.FullName -Tail 5 | ForEach-Object { Write-Host "    $_" } }
+
 Write-Step 'Link from the Vercel site (Tailscale Funnel)'
 $funnel = & tailscale funnel status 2>&1 | Out-String
 if ($funnel -match 'https://\S+') { Write-Ok "Funnel on: $($Matches[0])" }

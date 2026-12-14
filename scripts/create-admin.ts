@@ -1,11 +1,10 @@
 // Creates (or resets the password of) a Family Admin portal user.
-// Run once against the Supabase database:
-//   DATABASE_URL="<session pooler URL>" npm run admin:create
+// On the office PC: deploy\windows\create-admin.ps1 (install.ps1 runs it once).
 // It asks for the email, name and password; the password is typed hidden and
 // stored only as a salted scrypt hash. 2FA is set up on the user's first
-// sign-in. Nothing is printed or logged except the email.
+// sign-in. Nothing is printed or logged except the email. A wrong or
+// mismatched password asks again instead of stopping.
 
-import { createInterface } from "node:readline";
 import { PrismaClient } from "@prisma/client";
 
 import { hashPassword, passwordPolicyError } from "../apps/api/src/auth/password";
@@ -13,21 +12,83 @@ import { appendAudit } from "../src/lib/auditChain";
 
 const TENANT_SLUG = process.env.FWOS_TENANT_SLUG ?? "vj-desai-family";
 
-const rl = createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY });
-const lines = rl[Symbol.asyncIterator]();
-let muted = false;
-const output = rl as unknown as { _writeToOutput: (s: string) => void };
-const write = output._writeToOutput.bind(rl);
-output._writeToOutput = (s: string) => write(muted ? "" : s);
+// Piped input (tests, automation): read every line up front.
+let pipedLines: string[] | null = null;
+async function pipedLine(): Promise<string> {
+  if (!pipedLines) {
+    const chunks: Buffer[] = [];
+    for await (const chunk of process.stdin) chunks.push(chunk as Buffer);
+    pipedLines = Buffer.concat(chunks).toString("utf8").split(/\r?\n/);
+  }
+  const line = pipedLines.shift();
+  if (line === undefined) throw new Error("Input ended before all answers were given.");
+  return line;
+}
 
-/** One shared readline so piped input works too. Hidden answers are not echoed. */
+/**
+ * Ask one question. In a console, keys are read one by one so the prompt
+ * always stays on screen; hidden answers show a * per character.
+ */
 async function ask(question: string, hidden = false): Promise<string> {
   process.stdout.write(question);
-  muted = hidden;
-  const { value } = await lines.next();
-  muted = false;
-  if (hidden) process.stdout.write("\n");
-  return String(value ?? "").trim();
+  if (!process.stdin.isTTY) {
+    const value = await pipedLine();
+    if (hidden) process.stdout.write("\n");
+    return value.trim();
+  }
+  return new Promise((resolve) => {
+    let value = "";
+    const stdin = process.stdin;
+    stdin.setRawMode(true);
+    stdin.resume();
+    stdin.setEncoding("utf8");
+    const onData = (chunk: string) => {
+      for (const ch of chunk) {
+        if (ch === "\u0003") {
+          stdin.setRawMode(false);
+          process.stdout.write("\n");
+          process.exit(130);
+        }
+        if (ch === "\r" || ch === "\n") {
+          stdin.setRawMode(false);
+          stdin.pause();
+          stdin.off("data", onData);
+          process.stdout.write("\n");
+          resolve(value.trim());
+          return;
+        }
+        if (ch === "\u007f" || ch === "\b") {
+          if (value.length > 0) {
+            value = value.slice(0, -1);
+            process.stdout.write("\b \b");
+          }
+          continue;
+        }
+        if (ch < " ") continue;
+        value += ch;
+        process.stdout.write(hidden ? "*" : ch);
+      }
+    };
+    stdin.on("data", onData);
+  });
+}
+
+async function askPassword(): Promise<string> {
+  for (let attempt = 1; attempt <= 5; attempt++) {
+    const password = await ask("Password (hidden, at least 12 characters, letters and numbers): ", true);
+    const policy = passwordPolicyError(password);
+    if (policy) {
+      console.log(`  ${policy} Try again.`);
+      continue;
+    }
+    const again = await ask("Repeat password: ", true);
+    if (again !== password) {
+      console.log("  The two passwords do not match. Try again.");
+      continue;
+    }
+    return password;
+  }
+  throw new Error("No valid password after 5 tries. Run the script again.");
 }
 
 async function main() {
@@ -36,14 +97,14 @@ async function main() {
     const tenant = await prisma.tenant.findUnique({ where: { slug: TENANT_SLUG } });
     if (!tenant) throw new Error(`Tenant "${TENANT_SLUG}" not found. Run the seed first.`);
 
-    const email = (await ask("Email: ")).toLowerCase();
-    const name = await ask("Full name: ");
-    const password = await ask("Password (hidden): ", true);
-    const again = await ask("Repeat password: ", true);
-    if (!email || !name) throw new Error("Email and name are required.");
-    if (password !== again) throw new Error("Passwords do not match.");
-    const policy = passwordPolicyError(password);
-    if (policy) throw new Error(policy);
+    let email = "";
+    while (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      email = (await ask("Email: ")).toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) console.log("  Enter a valid email address.");
+    }
+    let name = "";
+    while (!name) name = await ask("Full name: ");
+    const password = await askPassword();
 
     const passwordHash = await hashPassword(password);
     const user = await prisma.user.upsert({
@@ -57,6 +118,24 @@ async function main() {
       update: { passwordHash, passwordUpdatedAt: new Date(), failedAttempts: 0, lockedUntil: null, totpSecretEnc: null, totpEnabledAt: null },
       create: { tenantId: tenant.id, userId: user.id, passwordHash },
     });
+    // The Family Admin may create, approve, modify and cancel orders on every
+    // account and segment. Approval rules still apply, and nobody can approve
+    // their own order. Other users get narrower grants in the Control Panel.
+    const grantId = `grant_admin_${user.id}`;
+    await prisma.permissionGrant.upsert({
+      where: { id: grantId },
+      update: { active: true },
+      create: {
+        id: grantId,
+        tenantId: tenant.id,
+        userId: user.id,
+        canCreate: true,
+        canApprove: true,
+        canModify: true,
+        canCancel: true,
+        active: true,
+      },
+    });
     await appendAudit(prisma, {
       tenantId: tenant.id,
       actor: "system",
@@ -66,7 +145,6 @@ async function main() {
     });
     console.log(`Family Admin ready: ${email}. Set up 2FA at first sign-in.`);
   } finally {
-    rl.close();
     await prisma.$disconnect();
   }
 }
