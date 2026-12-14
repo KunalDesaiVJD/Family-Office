@@ -28,13 +28,42 @@ export interface PortfolioData {
 const EMPTY_LEDGER = buildPortfolioLedger([], {});
 
 /**
+ * The FIFO ledger is rebuilt only when its inputs change, not on every page
+ * load. A cheap fingerprint (row counts and latest update times of trades,
+ * holding snapshots and broker accounts) is checked on each request; this
+ * also catches trades written by the Angel engine in its own process.
+ */
+const ledgerMemo = new Map<string, { fingerprint: string; data: PortfolioData }>();
+
+async function portfolioFingerprint(tenantId: string): Promise<string> {
+  const db = getDb();
+  const where = { tenantId };
+  const [t, h, b] = await Promise.all([
+    db.trade.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
+    db.holdingSnapshot.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
+    db.brokerAccount.aggregate({ where, _count: { _all: true }, _max: { updatedAt: true } }),
+  ]);
+  return [t, h, b].map((a) => `${a._count._all}:${a._max.updatedAt?.getTime() ?? 0}`).join("|");
+}
+
+/**
  * Runs the FIFO engine over every trade stored for the tenant, priced at the
  * last LTP the office-server sync stored. Cached per request so the Tax
- * Centre, Reconciliation Centre and Dashboard share one computation.
+ * Centre, Reconciliation Centre and Dashboard share one computation, and kept
+ * between requests until the fingerprint changes.
  */
 export const getPortfolioData = cache(async (): Promise<PortfolioData> => {
   const tenantId = await getCurrentTenantId();
   if (!tenantId) return { trades: [], ledger: EMPTY_LEDGER, brokerHoldings: [] };
+  const fingerprint = await portfolioFingerprint(tenantId);
+  const memo = ledgerMemo.get(tenantId);
+  if (memo && memo.fingerprint === fingerprint) return memo.data;
+  const data = await buildPortfolioData(tenantId);
+  ledgerMemo.set(tenantId, { fingerprint, data });
+  return data;
+});
+
+async function buildPortfolioData(tenantId: string): Promise<PortfolioData> {
   const db = getDb();
 
   const [rows, snapshots] = await Promise.all([
@@ -90,7 +119,7 @@ export const getPortfolioData = cache(async (): Promise<PortfolioData> => {
         quantity: s.quantity,
       })),
   };
-});
+}
 
 async function latestSnapshots(tenantId: string) {
   const db = getDb();

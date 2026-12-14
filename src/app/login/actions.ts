@@ -9,6 +9,7 @@ import { getDb } from "@/server/db";
 import {
   PENDING_COOKIE,
   SESSION_COOKIE,
+  forgetSession,
   getAuthService,
   isAuthConfigured,
   setPendingCookie,
@@ -82,6 +83,7 @@ async function submitCode(prev: LoginState, form: FormData): Promise<LoginState>
 export async function signOut(): Promise<void> {
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
+  if (token) forgetSession(token);
   if (token && isAuthConfigured()) await getAuthService().logout(token);
   jar.delete(SESSION_COOKIE);
   redirect("/login");
