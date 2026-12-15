@@ -1522,12 +1522,19 @@ model Basket {
   status      BasketStatus @default(DRAFT)
   createdById String
   submittedAt DateTime?
+  // Tax harvesting: "TAX_HARVEST_SELL" or "TAX_HARVEST_BUYBACK". A buy-back
+  // basket points at its sell basket and may be sent only from notBefore on
+  // (the next trading day), so the pair is never squared off as intraday.
+  purpose        String?
+  linkedBasketId String?
+  notBefore      DateTime?
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
 
   legs BasketLeg[]
 
   @@index([tenantId])
+  @@index([tenantId, purpose])
 }
 
 model BasketLeg {

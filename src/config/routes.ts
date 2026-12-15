@@ -26,6 +26,7 @@ export const ROUTES = {
   tallySync: "/tally-sync",
   taxCentre: "/tax-centre",
   taxImports: "/tax-centre/imports",
+  taxHarvesting: "/tax-centre/harvesting",
   reconciliation: "/reconciliation",
   documentVault: "/document-vault",
   workflowCentre: "/workflow-centre",
