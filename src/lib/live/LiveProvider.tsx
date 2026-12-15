@@ -25,7 +25,8 @@ const LiveContext = createContext<LiveBusClient | null>(null);
 // Quotes tick every second, so screens that show prices subscribe to them
 // directly (useLive) instead of reloading the whole page.
 const PAGE_TOPICS: ReadonlySet<LiveTopic> = new Set(["resync", "orders", "trades", "holdings", "positions", "funds"]);
-const PAGE_REFRESH_MIN_MS = 2_000;
+const PAGE_REFRESH_MIN_MS = 3_000;
+const PAGE_REFRESH_BURST_MS = 600;
 
 /**
  * One live connection per open portal (EventSource on /api/live). Screens
@@ -46,19 +47,17 @@ export function LiveProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let lastRefresh = 0;
     let pending: ReturnType<typeof setTimeout> | null = null;
+    // The engine signals several topics at once (funds, holdings, positions
+    // after each sync), so wait a moment and reload the screen once for the
+    // whole burst: each reload crosses the tunnel.
     const refreshPage = () => {
-      if (document.visibilityState !== "visible") return;
-      const wait = lastRefresh + PAGE_REFRESH_MIN_MS - Date.now();
-      if (wait <= 0) {
+      if (document.visibilityState !== "visible" || pending) return;
+      const wait = Math.max(PAGE_REFRESH_BURST_MS, lastRefresh + PAGE_REFRESH_MIN_MS - Date.now());
+      pending = setTimeout(() => {
+        pending = null;
         lastRefresh = Date.now();
         router.refresh();
-      } else if (!pending) {
-        pending = setTimeout(() => {
-          pending = null;
-          lastRefresh = Date.now();
-          router.refresh();
-        }, wait);
-      }
+      }, wait);
     };
 
     const source = new EventSource("/api/live");

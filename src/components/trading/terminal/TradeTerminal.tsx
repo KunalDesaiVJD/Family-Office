@@ -1,5 +1,6 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { setLiveTrading } from "@/app/(app)/broker-hub/trade/actions";
@@ -8,8 +9,6 @@ import {
   addToWatchlist,
   createWatchlist,
   deleteWatchlist,
-  loadChart,
-  loadTerminal,
   removeFromWatchlist,
   renameWatchlist,
   type ChartSnapshot,
@@ -197,7 +196,7 @@ export function TradeTerminal({
   // Which named watchlist is showing; remembered on this device.
   const listRef = useRef<string | null>(initial.activeWatchlistId);
   const refresh = useCallback(async () => {
-    const next = await loadTerminal(listRef.current);
+    const next = await read("loadTerminal", listRef.current);
     if (next) setSnap(patchSnapshot(next, ticksRef.current));
   }, []);
   const switchList = useCallback(
@@ -233,7 +232,7 @@ export function TradeTerminal({
   }, [selKey, interval]);
   usePoll(
     async () => {
-      const next = await loadChart(selected.exchange, selected.token, interval, selected.symbol, selected.name, fetchedRef.current);
+      const next = await read("loadChart", selected.exchange, selected.token, interval, selected.symbol, selected.name, fetchedRef.current);
       if (!next) return;
       if (next.candles) {
         setCandles(next.candles);

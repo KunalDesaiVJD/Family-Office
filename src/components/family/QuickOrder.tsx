@@ -1,8 +1,9 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 
-import { placeMultiAccountOrder, stockQuote } from "@/app/(app)/broker-hub/stock/actions";
+import { placeMultiAccountOrder } from "@/app/(app)/broker-hub/stock/actions";
 import { SidePanel } from "@/components/ui/SidePanel";
 import { formatINR, formatNumber } from "@/lib/format";
 import { fifoSale } from "@/lib/portfolio/holdingLots";
@@ -86,7 +87,7 @@ function QuickOrderBody({ request, saleDate, onClose }: { request: QuickOrderReq
   // Fresh price from the office PC when the panel opens.
   useEffect(() => {
     let alive = true;
-    stockQuote(request.exchange, request.token, request.symbol, request.base)
+    read("stockQuote", request.exchange, request.token, request.symbol, request.base)
       .then((q) => {
         if (!alive || !q.ltp) return;
         setLtp(q.ltp);

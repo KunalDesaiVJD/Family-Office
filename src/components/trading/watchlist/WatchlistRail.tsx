@@ -1,5 +1,6 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -9,7 +10,6 @@ import {
   addToWatchlist,
   createWatchlist,
   deleteWatchlist,
-  loadWatchRail,
   removeFromWatchlist,
   renameWatchlist,
 } from "@/app/(app)/broker-hub/trade/marketActions";
@@ -33,7 +33,7 @@ function useWatchlistState() {
   const listRef = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
-    const next = await loadWatchRail(listRef.current).catch(() => null);
+    const next = await read("loadWatchRail", listRef.current).catch(() => null);
     if (next) setData(next);
   }, []);
 

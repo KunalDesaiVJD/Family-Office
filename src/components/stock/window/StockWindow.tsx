@@ -1,8 +1,9 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { loadChart, addToWatchlist, type ChartSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
+import { addToWatchlist, type ChartSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
 import {
   loadResearch,
   openStockWindow,
@@ -151,7 +152,7 @@ export function StockWindow({
   usePoll(
     async () => {
       if (!token) return;
-      const next: ChartSnapshot | null = await loadChart(exchange, token, apiInterval, symbol, name, fetchedRef.current);
+      const next: ChartSnapshot | null = await read("loadChart", exchange, token, apiInterval, symbol, name, fetchedRef.current);
       if (!next) return;
       setQuote((q) => (q && q.feedTime && next.quote.feedTime && Date.parse(q.feedTime) > Date.parse(next.quote.feedTime) ? q : next.quote));
       if (next.candles) {
@@ -169,7 +170,7 @@ export function StockWindow({
     if (!token || daily.length) return;
     let stop = false;
     const get = async (tries: number) => {
-      const next = await loadChart(exchange, token, "ONE_DAY", symbol, name, null).catch(() => null);
+      const next = await read("loadChart", exchange, token, "ONE_DAY", symbol, name, null).catch(() => null);
       if (stop) return;
       if (next?.candles?.length) setDaily(next.candles);
       else if (tries > 0) setTimeout(() => void get(tries - 1), 3000);
