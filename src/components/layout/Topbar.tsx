@@ -67,16 +67,16 @@ export function Topbar({ onMenuClick, onSearchClick }: TopbarProps) {
       <button
         type="button"
         onClick={onSearchClick}
-        className="relative hidden h-9 max-w-md flex-1 items-center gap-2 rounded-full bg-slate-900/[0.045] pl-3 pr-2 text-left text-sm text-muted transition-colors hover:bg-slate-900/[0.07] sm:flex"
+        className="relative hidden h-9 min-w-0 max-w-md flex-1 items-center gap-2 rounded-full bg-slate-900/[0.045] pl-3 pr-2 text-left text-sm text-muted transition-colors hover:bg-slate-900/[0.07] sm:flex"
       >
         <Icon name="search" size={16} />
         <span className="flex-1 truncate">Search stocks, members, accounts…</span>
         <kbd className="hidden rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline">Ctrl K</kbd>
       </button>
 
-      <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
+      <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none sm:shrink-0">
         {/* Family (tenant) name. A switcher arrives when a login can see more than one family. */}
-        <span className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line md:flex">
+        <span className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line md:flex xl:hidden 2xl:flex">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-navy text-[10px] font-semibold text-white">
             {initialsOf(tenantName)}
           </span>

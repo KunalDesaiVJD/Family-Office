@@ -1,10 +1,11 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
 import { Button, Card } from "@/components/ui";
-import { placeMultiAccountOrder, stockQuote, type MultiOrderResult } from "@/app/(app)/broker-hub/stock/actions";
+import { placeMultiAccountOrder, type MultiOrderResult } from "@/app/(app)/broker-hub/stock/actions";
 import { formatDate, formatINR, formatNumber } from "@/lib/format";
 import { useLive } from "@/lib/live/LiveProvider";
 import { splitQuantity, type QuantityMode } from "@/lib/portfolio/stockView";
@@ -55,7 +56,7 @@ interface Props {
 export function StockAccountsAndOrder({ instrument, accounts, totals }: Props) {
   const [quote, setQuote] = useState<QuoteView | null>(null);
   const refresh = useCallback(() => {
-    stockQuote(instrument.exchange, instrument.token, instrument.symbol, instrument.name).then(setQuote).catch(() => undefined);
+    read("stockQuote", instrument.exchange, instrument.token, instrument.symbol, instrument.name).then(setQuote).catch(() => undefined);
   }, [instrument]);
   useEffect(() => {
     refresh();

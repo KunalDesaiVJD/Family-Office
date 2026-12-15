@@ -1,9 +1,10 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 
-import { addToWatchlist, loadChart, type ChartSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
+import { addToWatchlist, type ChartSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
 import { CandleChart } from "@/components/trading/terminal/CandleChart";
 import { ROUTES } from "@/config/routes";
 import { FlashPrice } from "@/components/trading/terminal/FlashPrice";
@@ -43,7 +44,7 @@ export function StockMarketPanel({ instrument, base }: Props) {
     const tick = async () => {
       if (stop) return;
       if (document.visibilityState === "visible") {
-        const next = await loadChart(instrument.exchange, instrument.token, interval, instrument.symbol, instrument.name, fetched.current).catch(() => null);
+        const next = await read("loadChart", instrument.exchange, instrument.token, interval, instrument.symbol, instrument.name, fetched.current).catch(() => null);
         if (next && !stop) {
           if (next.candles) {
             setCandles(next.candles);

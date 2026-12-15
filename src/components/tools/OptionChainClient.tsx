@@ -1,9 +1,10 @@
 "use client";
 
+import { read } from "@/lib/read/readClient";
 import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 
 import { Badge, Button, Card } from "@/components/ui";
-import { fetchExpiries, fetchOptionChain, type ChainAnswer } from "@/app/(app)/broker-hub/option-chain/actions";
+import type { ChainAnswer } from "@/app/(app)/broker-hub/option-chain/actions";
 import { addBasketLeg } from "@/app/(app)/broker-hub/baskets/actions";
 import { formatDateTime, formatNumber } from "@/lib/format";
 import type { ChainLeg } from "@/lib/trading/optionChain";
@@ -57,7 +58,7 @@ export function OptionChainClient({
   useEffect(() => {
     if (!underlying) return;
     let live = true;
-    fetchExpiries(underlying.name, underlying.exchange).then((list) => {
+    read("fetchExpiries", underlying.name, underlying.exchange).then((list) => {
       if (!live) return;
       setExpiries(list);
       setExpiry(list[0] ?? "");
@@ -69,7 +70,7 @@ export function OptionChainClient({
 
   const load = useCallback(() => {
     if (!underlying || !expiry) return;
-    startLoading(async () => setAnswer(await fetchOptionChain(underlying.name, underlying.exchange, expiry, width)));
+    startLoading(async () => setAnswer(await read("fetchOptionChain", underlying.name, underlying.exchange, expiry, width)));
   }, [underlying, expiry, width]);
 
   useEffect(() => {
