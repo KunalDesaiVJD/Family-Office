@@ -192,26 +192,13 @@ export function tradeDays(trades: AngelTrade[], obligations: AngelObligation[], 
 
 // ---------- stock items ----------
 
-export function resolveItem(link: CompanyLink, s: { symbol: string; isin: string | null; scripName: string }, existing: string[], loose = false): { item: string; isNew: boolean } {
+export function resolveItem(link: CompanyLink, s: { symbol: string; isin: string | null; scripName: string }, existing: string[]): { item: string; isNew: boolean } {
   const symbol = s.symbol.replace(/-EQ$|-BE$/, "");
   for (const k of [symbol, s.isin ?? "", s.scripName]) if (k && link.itemMap[k]) return { item: link.itemMap[k], isNew: false };
   const byNorm = new Map(existing.map((e) => [norm(e), e]));
   for (const k of [symbol, s.scripName]) {
     const hit = k ? byNorm.get(norm(k)) : undefined;
     if (hit) return { item: hit, isNew: false };
-  }
-  if (loose) {
-    // Matching only (never posting): a unique Tally item whose name starts with
-    // the symbol or the first word of the scrip name, or the other way round.
-    for (const k of [symbol, s.scripName.split(/[\s-]/)[0] ?? ""]) {
-      const n = norm(k);
-      if (n.length < 3) continue;
-      const hits = existing.filter((e) => {
-        const m = norm(e);
-        return m.length >= 3 && (m.startsWith(n) || n.startsWith(m));
-      });
-      if (hits.length === 1) return { item: hits[0], isNew: false };
-    }
   }
   const name = symbol.toUpperCase();
   return { item: name, isNew: !existing.includes(name) };

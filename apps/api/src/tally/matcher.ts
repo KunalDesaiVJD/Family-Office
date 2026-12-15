@@ -167,31 +167,18 @@ export function matchAll(input: MatchInput): Check[] {
 
   // Holdings: Angel's quantity per scrip against the Tally stock item.
   if (input.holdingsAsOf) {
-    const tallyQty = new Map(input.tallyStock.map((s) => [s.name, s.quantity]));
-    const angelByItem = new Map<string, { qty: number; symbols: string[] }>();
-    for (const h of input.holdings) {
-      const { item } = resolveItem(link, { symbol: h.symbol, isin: h.isin, scripName: h.name ?? h.symbol }, input.existingItems, true);
-      const m = angelByItem.get(item) ?? { qty: 0, symbols: [] };
-      m.qty += h.quantity;
-      m.symbols.push(h.symbol.replace(/-EQ$|-BE$/, ""));
-      angelByItem.set(item, m);
-    }
-    const items = new Set([...angelByItem.keys(), ...input.tallyStock.filter((s) => Math.abs(s.quantity) > 0.0001).map((s) => s.name)]);
-    for (const item of [...items].sort()) {
-      const a = angelByItem.get(item)?.qty ?? 0;
-      const t = tallyQty.get(item) ?? 0;
-      const diff = r2(t - a);
-      const symbol = angelByItem.get(item)?.symbols[0] ?? item;
+    for (const row of pairHoldings(link, input.holdings, input.tallyStock.filter((s) => Math.abs(s.quantity) > 0.0001), input.existingItems)) {
+      const diff = r2(row.tally - row.angel);
       checks.push({
         area: "HOLDING",
-        key: `${link.clientCode}:HOLDING:${item}`,
+        key: `${link.clientCode}:HOLDING:${row.key}`,
         date: input.holdingsAsOf,
-        label: item,
-        angelValue: a,
-        tallyValue: t,
+        label: row.label,
+        angelValue: row.angel,
+        tallyValue: row.tally,
         difference: diff,
         status: Math.abs(diff) < 0.0001 ? "MATCHED" : "DIFFERENCE",
-        reason: Math.abs(diff) < 0.0001 ? null : explainHolding(symbol, a, t, input),
+        reason: Math.abs(diff) < 0.0001 ? null : explainHolding(row.symbol, row.angel, row.tally, input),
       });
     }
   }
@@ -213,6 +200,126 @@ function explainBalance(diff: number, checks: Check[]): string {
   const gap = r2(open.reduce((s, c) => s + ((c.tallyValue ?? 0) - (c.angelValue ?? 0)), 0));
   if (open.length && Math.abs(gap - diff) <= Math.max(2, open.length)) return `Explained by ${open.length} unmatched entr${open.length === 1 ? "y" : "ies"} listed here.`;
   return "Not explained by the listed entries; check the opening balance and entries before the period.";
+}
+
+// ---------- holdings: Angel scrip <-> Tally stock items ----------
+
+const NOISE = new Set(["EQ", "LTD", "LIMITED", "BSE", "RS", "RE", "THE", "OF", "AND", "CO", "COMPANY", "NEW", "I", "INDIA", "EQUITY", "SHARES"]);
+
+/** Name words for matching: "MAH & MAH EQ RS 5/-" -> ["MAH", "MAH"]; "HDFC BANK LTD-NSE" -> ["HDFC", "BANK"]. */
+export function nameTokens(name: string, dropNse = true): string[] {
+  return name
+    .toUpperCase()
+    .replace(/&/g, " AND ")
+    .replace(/-(NSE|EQ\S*)\b/g, " ")
+    .split(/[^A-Z0-9]+/)
+    .filter((t) => t && !/^\d+$/.test(t) && !NOISE.has(t) && !(dropNse && t === "NSE") && !/^(EQ|RE|RS)\d/.test(t));
+}
+
+/** A two-letter-initials fit ("VAML" for VEDANTA ALUMINI..): used only for a scrip nothing else fits. */
+const WEAK = 0.62;
+
+const sameWord = (a: string, b: string) => a === b || (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a)));
+
+/** 0..1: how well a Tally item name fits an Angel scrip (name words, symbol or initials). */
+export function nameScore(angelName: string, symbol: string, tallyName: string): number {
+  const t = nameTokens(tallyName).length ? nameTokens(tallyName) : nameTokens(tallyName, false);
+  const a = nameTokens(angelName);
+  if (!t.length || !a.length) return 0;
+  const used = new Set<number>();
+  let hits = 0;
+  for (const w of t) {
+    const i = a.findIndex((x, k) => !used.has(k) && sameWord(w, x));
+    if (i >= 0) {
+      used.add(i);
+      hits++;
+    }
+  }
+  const dice = (2 * hits) / (t.length + a.length);
+  const compact = t.join("");
+  const sym = norm(symbol.replace(/-EQ$|-BE$/, ""));
+  // Symbol, initials ("ATGL" for ADANI TOTAL GA..) or a joined name ("OMPOWER");
+  // the word score breaks ties between scrips that share a symbol word.
+  let code = 0;
+  if (compact === sym) code = 0.98;
+  else if (t.length === 1 && /^[A-Z]{3,6}$/.test(compact)) {
+    const initials = nameTokens(angelName, false).map((w) => w[0]).join("");
+    if (initials.length >= 3 && compact.startsWith(initials)) code = 0.9;
+    else if (initials.length === 2 && compact.startsWith(initials) && compact.length <= 4) code = WEAK;
+  }
+  if (!code && compact.length >= 5 && a.join("").startsWith(compact)) code = 0.85;
+  return Math.max(dice, code) + dice / 100;
+}
+
+const norm = (s: string) => s.toUpperCase().replace(/[^A-Z0-9]/g, "");
+
+interface HoldingRow {
+  key: string;
+  label: string;
+  symbol: string;
+  angel: number;
+  tally: number;
+}
+
+/**
+ * One row per Angel scrip with every Tally item that is the same scrip (Tally
+ * may hold one scrip under several names), plus one row per Tally item that
+ * fits no Angel scrip. Explicit item mappings win; then the best name fit.
+ */
+export function pairHoldings(link: CompanyLink, holdings: AngelHolding[], stock: { name: string; quantity: number }[], existingItems: string[]): HoldingRow[] {
+  const rows = holdings.map((h) => {
+    const symbol = h.symbol.replace(/-EQ$|-BE$/, "");
+    return { key: h.isin ?? symbol, label: h.name ? `${h.name.replace(/\s*-\s*EQ.*$|\s+EQ.*$/i, "")} (${symbol})` : symbol, symbol, name: h.name ?? symbol, angel: h.quantity, tally: 0, items: [] as string[] };
+  });
+  const owner = new Map<string, number>();
+  const symbolCount = new Map<string, number>();
+  for (const r of rows) symbolCount.set(r.symbol, (symbolCount.get(r.symbol) ?? 0) + 1);
+  rows.forEach((r, i) => {
+    if ((symbolCount.get(r.symbol) ?? 0) > 1 && !link.itemMap[r.key]) return; // shared symbol: decide by name below
+    const { item, isNew } = resolveItem(link, { symbol: r.symbol, isin: r.key, scripName: r.name }, existingItems);
+    if (!isNew && !owner.has(item)) owner.set(item, i);
+  });
+  // Strong fits first; then weak ones, only for scrips that nothing else fits.
+  for (const [floor, onlyFree] of [
+    [0.65, false],
+    [0.6, true],
+  ] as const) {
+    const taken = new Set(owner.values());
+    for (const s of stock) {
+      if (owner.has(s.name)) continue;
+      let best = -1;
+      let bestScore: number = floor;
+      rows.forEach((r, i) => {
+        if (onlyFree && taken.has(i)) return;
+        const sc = nameScore(r.name, r.symbol, s.name);
+        if (sc > bestScore) {
+          best = i;
+          bestScore = sc;
+        }
+      });
+      if (best >= 0) owner.set(s.name, best);
+    }
+  }
+  const extra: HoldingRow[] = [];
+  for (const s of stock) {
+    const i = owner.get(s.name);
+    if (i === undefined) {
+      extra.push({ key: `TALLY:${s.name}`, label: `${s.name} (Tally only)`, symbol: s.name, angel: 0, tally: s.quantity });
+      continue;
+    }
+    rows[i].tally = r2(rows[i].tally + s.quantity);
+    rows[i].items.push(s.name);
+  }
+  return [
+    ...rows.map((r) => ({
+      key: r.key,
+      label: r.items.length > 1 || (r.items.length === 1 && norm(r.items[0]) !== norm(r.symbol)) ? `${r.label}; Tally: ${r.items.join(", ")}` : r.label,
+      symbol: r.symbol,
+      angel: r.angel,
+      tally: r.tally,
+    })),
+    ...extra,
+  ].sort((x, y) => x.label.localeCompare(y.label));
 }
 
 function explainHolding(symbol: string, angel: number, tally: number, input: MatchInput): string {
