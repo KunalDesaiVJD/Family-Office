@@ -9,6 +9,7 @@ import { formatDate, formatINR, formatNumber } from "@/lib/format";
 import { financialYearOf, isLongTerm, longTermFrom } from "@/lib/portfolio/holdingPeriod";
 import { splitByTerm, type BuyLot } from "@/lib/portfolio/holdingLots";
 import { stockHref } from "@/lib/portfolio/stockHref";
+import { useLiveHoldings } from "@/lib/live/useLiveHoldings";
 import { scopeParam, type Scope } from "@/lib/family/scope";
 import type { AccountHolding, ExplorerMember, FamilyExplorerData } from "@/server/data/familyHoldings";
 
@@ -64,6 +65,8 @@ function isTyping(t: EventTarget | null) {
  * for a sale on the chosen date, a sort menu and one-tap Buy / Sell / Exit.
  */
 export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerData; initialScope: Scope }) {
+  // Prices tick live from Angel through the office PC.
+  const liveHoldings = useLiveHoldings(data.holdings);
   const [scope, setScope] = useState<Scope>(initialScope);
   const [saleDate, setSaleDate] = useState(data.today);
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "value", desc: true });
@@ -114,7 +117,7 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
     return all.filter((a) => inScope({ accountId: a.id, memberId: a.memberId }));
   }, [data.members, inScope]);
 
-  const holdings = useMemo(() => data.holdings.filter(inScope), [data.holdings, inScope]);
+  const holdings = useMemo(() => liveHoldings.filter(inScope), [liveHoldings, inScope]);
 
   const groups = useMemo(() => {
     const map = new Map<string, Group>();
@@ -263,9 +266,9 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
         ? (data.members.find((m) => m.id === scope.id)?.name ?? "Member")
         : (accountLabel.get(scope.id) ?? "Account");
   const memberValue = (m: ExplorerMember) =>
-    data.holdings.filter((h) => h.memberId === m.id).reduce((t, h) => t + h.current, 0) + m.accounts.reduce((t, a) => t + a.cash, 0);
-  const accountValue = (id: string, c: number) => data.holdings.filter((h) => h.accountId === id).reduce((t, h) => t + h.current, 0) + c;
-  const familyValue = data.holdings.reduce((t, h) => t + h.current, 0) + data.members.reduce((t, m) => t + m.accounts.reduce((s, a) => s + a.cash, 0), 0);
+    liveHoldings.filter((h) => h.memberId === m.id).reduce((t, h) => t + h.current, 0) + m.accounts.reduce((t, a) => t + a.cash, 0);
+  const accountValue = (id: string, c: number) => liveHoldings.filter((h) => h.accountId === id).reduce((t, h) => t + h.current, 0) + c;
+  const familyValue = liveHoldings.reduce((t, h) => t + h.current, 0) + data.members.reduce((t, m) => t + m.accounts.reduce((s, a) => s + a.cash, 0), 0);
 
   const isOn = (s: Scope) => s.kind === scope.kind && (s.kind === "family" || (scope.kind !== "family" && s.id === scope.id));
   const rowCls = (on: boolean) =>
