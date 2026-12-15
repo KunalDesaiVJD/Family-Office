@@ -1,8 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Icon } from "@/components/icons";
+import { ROUTES } from "@/config/routes";
 import { screenTitle } from "@/lib/nav";
 import { useAuth } from "@/auth/AuthContext";
 import { signOut } from "@/app/login/actions";
@@ -11,6 +13,7 @@ import { MarketClock } from "./MarketClock";
 
 interface TopbarProps {
   onMenuClick: () => void;
+  onSearchClick: () => void;
 }
 
 function initialsOf(name: string): string {
@@ -25,10 +28,10 @@ function initialsOf(name: string): string {
 
 /**
  * Sticky application top bar. The menu button toggles the sidebar on mobile.
- * User / tenant come from the signed-in session; search / notifications are
- * presentational placeholders for now.
+ * User / tenant come from the signed-in session. Search opens the command
+ * palette; the bell jumps to the Home screen's "needs attention" list.
  */
-export function Topbar({ onMenuClick }: TopbarProps) {
+export function Topbar({ onMenuClick, onSearchClick }: TopbarProps) {
   const { session, roleLabel } = useAuth();
   const tenantName = session.tenant.name;
   const userName = session.user.name;
@@ -60,28 +63,25 @@ export function Topbar({ onMenuClick }: TopbarProps) {
         {title}
       </p>
 
-      {/* Search */}
-      <div className="relative hidden max-w-md flex-1 sm:block">
-        <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-muted">
-          <Icon name="search" size={16} />
-        </span>
-        <input
-          type="text"
-          disabled
-          placeholder="Search members, accounts, exceptions…"
-          className="h-9 w-full rounded-full border-0 bg-slate-900/[0.045] pl-9 pr-4 text-sm text-ink placeholder:text-slate-400 focus:outline-none focus-visible:ring-4 focus-visible:ring-brand-blue/15"
-        />
-      </div>
+      {/* Search: opens the command palette (Ctrl K) */}
+      <button
+        type="button"
+        onClick={onSearchClick}
+        className="relative hidden h-9 max-w-md flex-1 items-center gap-2 rounded-full bg-slate-900/[0.045] pl-3 pr-2 text-left text-sm text-muted transition-colors hover:bg-slate-900/[0.07] sm:flex"
+      >
+        <Icon name="search" size={16} />
+        <span className="flex-1 truncate">Search stocks, members, accounts…</span>
+        <kbd className="hidden rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline">Ctrl K</kbd>
+      </button>
 
       <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none">
-        {/* Tenant switcher (single tenant today; SaaS-ready) */}
-        <button className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line transition-colors hover:bg-raised md:flex">
+        {/* Family (tenant) name. A switcher arrives when a login can see more than one family. */}
+        <span className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line md:flex">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-navy text-[10px] font-semibold text-white">
             {initialsOf(tenantName)}
           </span>
           <span className="max-w-[9rem] truncate">{tenantName}</span>
-          <Icon name="chevronDown" size={14} className="text-muted" />
-        </button>
+        </span>
 
         {/* India time and market state */}
         <span className="hidden xl:block">
@@ -90,14 +90,25 @@ export function Topbar({ onMenuClick }: TopbarProps) {
 
         <ThemeToggle />
 
-        {/* Notifications */}
+        {/* Phones: search */}
         <button
-          className="relative hidden h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:flex"
-          aria-label="Notifications"
+          type="button"
+          onClick={onSearchClick}
+          className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:hidden"
+          aria-label="Search"
+        >
+          <Icon name="search" size={18} />
+        </button>
+
+        {/* What needs attention (Home screen list) */}
+        <Link
+          href={`${ROUTES.dashboard}#needs-attention`}
+          className="hidden h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:flex"
+          aria-label="Needs attention"
+          title="Needs attention"
         >
           <Icon name="bell" size={18} />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-brand-green ring-2 ring-card" />
-        </button>
+        </Link>
 
         {/* User */}
         <div className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2">

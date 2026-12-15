@@ -125,11 +125,24 @@ function usePoll(fn: () => Promise<void>, ms: number, deps: unknown[]) {
   }, deps);
 }
 
-export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalSnapshot; userId: string; isAdmin: boolean }) {
+export function TradeTerminal({
+  initial,
+  userId,
+  isAdmin,
+  focus = null,
+}: {
+  initial: TerminalSnapshot;
+  userId: string;
+  isAdmin: boolean;
+  /** A symbol to open first (a search result or link), instead of the watchlist's first row. */
+  focus?: InstrumentOption | null;
+}) {
   const [snap, setSnap] = useState(initial);
   const first = initial.watchlist[0] ?? null;
   const [selected, setSelected] = useState<Selected>(
-    first
+    focus
+      ? { exchange: focus.exchange, token: focus.token, symbol: focus.symbol, name: focus.name, instrument: focus }
+      : first
       ? {
           exchange: first.exchange,
           token: first.token,
@@ -149,7 +162,7 @@ export function TradeTerminal({ initial, userId, isAdmin }: { initial: TerminalS
   const desktop = useIsDesktop();
   // Phone app: the watchlist is one screen, a stock's detail another, and the
   // order ticket slides up as a sheet over it.
-  const [phoneDetail, setPhoneDetail] = useState(false);
+  const [phoneDetail, setPhoneDetail] = useState(Boolean(focus));
   const [sheetOpen, setSheetOpen] = useState(false);
 
   // Live ticks pushed from the office PC (Angel SmartStream), newest per symbol.

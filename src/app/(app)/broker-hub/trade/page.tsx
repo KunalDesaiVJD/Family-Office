@@ -5,13 +5,18 @@ import { TradeTerminal } from "@/components/trading/terminal/TradeTerminal";
 import { ROUTES } from "@/config/routes";
 import { requireSession } from "@/server/auth/session";
 import { getMarketData } from "@/server/data/market";
-import { getTradingData } from "@/server/data/trading";
+import { findInstrument, getTradingData } from "@/server/data/trading";
 
 export const metadata: Metadata = { title: "Trade" };
 
-export default async function TradePage() {
+export default async function TradePage({ searchParams }: { searchParams: Promise<{ x?: string; t?: string }> }) {
   const { user, tenant } = await requireSession();
-  const [market, trading] = await Promise.all([getMarketData(tenant.id, user.id), getTradingData()]);
+  const { x, t } = await searchParams;
+  const [market, trading, focus] = await Promise.all([
+    getMarketData(tenant.id, user.id),
+    getTradingData(),
+    x && t ? findInstrument(x, t) : Promise.resolve(null),
+  ]);
 
   return (
     <div className="space-y-5">
@@ -37,6 +42,8 @@ export default async function TradePage() {
           initial={{ ...market, trading, at: new Date().toISOString() }}
           userId={user.id}
           isAdmin={user.role === "family_admin"}
+          focus={focus}
+          key={focus ? `${focus.exchange}:${focus.token}` : "watchlist"}
         />
       )}
     </div>
