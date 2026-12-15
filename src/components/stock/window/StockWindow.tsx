@@ -296,7 +296,7 @@ export function StockWindow({
   );
 
   const tabBar = (
-    <div className="flex gap-5 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] sm:px-5" role="tablist">
+    <div className="fw-strip flex gap-5 overflow-x-auto border-b border-line px-4 [scrollbar-width:none] sm:px-5" role="tablist">
       {TABS.map((t) => (
         <button
           key={t.key}
@@ -448,7 +448,7 @@ export function StockWindow({
           )}
         </div>
         {/* The holding menu's shortcuts, Angel-style, always one tap away. */}
-        <div className="flex gap-1.5 overflow-x-auto border-t border-line px-3 py-2 [scrollbar-width:none]">
+        <div className="fw-strip flex gap-1.5 overflow-x-auto border-t border-line px-3 py-2 [scrollbar-width:none]">
           {(
             [
               ["depth", "Market depth"],

@@ -66,7 +66,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
       />
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Order status">
+        <nav className="fw-strip -mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Order status">
           {TABS.map((t) => (
             <Link
               key={t.key}
@@ -80,7 +80,7 @@ export default async function OrdersPage({ searchParams }: { searchParams: Promi
             </Link>
           ))}
         </nav>
-        <nav className="-mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Account">
+        <nav className="fw-strip -mx-4 flex gap-2 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" aria-label="Account">
           <Link href={href({ a: "" })} scroll={false} className={`inline-flex h-9 shrink-0 items-center rounded-full px-3.5 text-[13px] ${!sp.a ? "bg-ink text-surface" : "bg-raised text-muted"}`}>
             Every account
           </Link>

@@ -118,9 +118,53 @@
   .fw-label {
     @apply mb-1.5 block text-[13px] font-medium text-muted;
   }
+  /* Horizontal chip and tab strips. On phones the scrollbar is hidden, items
+     snap, and the edges fade so a strip that runs past the screen reads as
+     "scroll for more" instead of looking cut off. AppShell scrolls the
+     active item into view. */
+  .fw-strip {
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+  }
+  .fw-strip::-webkit-scrollbar {
+    display: none;
+  }
+  @media (max-width: 1023px) {
+    .fw-strip {
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: 16px;
+      -webkit-mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 28px), transparent 100%);
+      mask-image: linear-gradient(to right, transparent 0, #000 10px, #000 calc(100% - 28px), transparent 100%);
+    }
+    .fw-strip > * {
+      scroll-snap-align: start;
+    }
+  }
+  /* Figures never break across lines (₹1,27,04,509.50 stays on one line). */
+  .fw-num {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  /* 13-15 inch laptops (1024-1535 px of screen, incl. 125%/150% Windows
+     scaling): tables keep every column on screen with tighter cells, and
+     right-aligned figures never wrap. */
+  @media (min-width: 1024px) and (max-width: 1535px) {
+    main table th[class],
+    main table td[class] {
+      padding-left: 0.5rem;
+      padding-right: 0.5rem;
+    }
+    main table {
+      font-size: 13px;
+    }
+  }
+  main table td.text-right,
+  main table th.text-right {
+    white-space: nowrap;
+  }
   /* Translucent material for bars that float over content. */
   .fw-glass {
-    @apply bg-card/70 backdrop-blur-xl backdrop-saturate-150;
+    @apply bg-card/90 backdrop-blur-xl backdrop-saturate-150;
   }
 }
 

@@ -86,8 +86,8 @@ export function MetricCard({
       <p
         className={`mt-2.5 break-words font-semibold sm:mt-4 tabular-nums tracking-[-0.025em] text-ink ${
           emphasis
-            ? "text-[1.5rem] leading-8 sm:text-[2rem] sm:leading-10"
-            : "text-[1.375rem] leading-7 sm:text-[1.75rem] sm:leading-9"
+            ? "text-[1.5rem] leading-8 sm:text-[clamp(1.5rem,2.1vw,2rem)] sm:leading-10"
+            : "text-[1.375rem] leading-7 sm:text-[clamp(1.25rem,1.9vw,1.75rem)] sm:leading-9"
         }`}
       >
         {value}

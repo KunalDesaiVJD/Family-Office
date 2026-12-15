@@ -15,7 +15,6 @@ export interface PageCommand {
 /** Broker Hub sub-pages: not in the sidebar, but reachable from search. */
 const brokerPages: PageCommand[] = [
   { label: "Trade (terminal and chart)", href: ROUTES.brokerTrade, icon: "chart", keywords: "terminal buy sell order ticket market", key: "t" },
-  { label: "Watchlist", href: ROUTES.watchlist, icon: "chart", keywords: "watchlist market watch prices", key: "w" },
   { label: "Portfolio (family holdings)", href: ROUTES.stockView, icon: "pie", keywords: "holdings stock view shares", key: "p" },
   { label: "Orders", href: ROUTES.orders, icon: "workflow", keywords: "order book trades rejected pending", key: "o" },
   { label: "Account statements (ledger)", href: ROUTES.ledger, icon: "cash", keywords: "ledger statement balance", key: "l" },
@@ -31,7 +30,7 @@ const shortcutFor: Record<string, string> = {
   [ROUTES.dashboard]: "d",
   [ROUTES.family]: "m",
   [ROUTES.fundsRegister]: "f",
-  [ROUTES.insuranceVault]: "i",
+  [ROUTES.watchlist]: "w",
   [ROUTES.taxCentre]: "t",
   [ROUTES.reconciliation]: "r",
   [ROUTES.documentVault]: "v",
