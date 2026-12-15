@@ -5,7 +5,7 @@ import type { QuoteView } from "@/server/data/market";
 import { FlashPrice } from "./FlashPrice";
 import { pct, price, signed, tone } from "./format";
 
-const qty = (v: number) => (v >= 1e7 ? `${(v / 1e7).toFixed(2)} Cr` : v >= 1e5 ? `${(v / 1e5).toFixed(2)} L` : v.toLocaleString("en-IN"));
+const qty = (v: number) => v.toLocaleString("en-IN");
 
 /** Selected instrument: live price, change, the day's range and Buy / Sell. */
 export function InstrumentHeader({

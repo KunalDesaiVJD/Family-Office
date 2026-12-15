@@ -15,6 +15,7 @@ const INR = new Intl.NumberFormat("en-IN", {
 const INR_PRECISE = new Intl.NumberFormat("en-IN", {
   style: "currency",
   currency: "INR",
+  minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
@@ -23,20 +24,13 @@ export function formatINR(value: number): string {
   return INR.format(value);
 }
 
-/** Compact INR using crore / lakh, e.g. ₹12.35 Cr or ₹6.40 L. */
+/**
+ * Full INR amount with paise, e.g. ₹2,32,000.00. Kunal's standing rule
+ * (15 Dec 2026): no K / L / Cr short forms on any screen. The name is kept
+ * so every caller shows full figures.
+ */
 export function formatCompactINR(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? "-" : "";
-  if (abs >= 1_00_00_000) {
-    return `${sign}₹${(abs / 1_00_00_000).toFixed(2)} Cr`;
-  }
-  if (abs >= 1_00_000) {
-    return `${sign}₹${(abs / 1_00_000).toFixed(2)} L`;
-  }
-  if (abs >= 1_000) {
-    return `${sign}₹${(abs / 1_000).toFixed(1)}K`;
-  }
-  return INR.format(value);
+  return INR_PRECISE.format(value);
 }
 
 /** Signed compact INR, e.g. +₹68.40 L / -₹1.20 Cr. */

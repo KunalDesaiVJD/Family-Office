@@ -28,6 +28,8 @@ export interface MultiOrderInput {
   productType: string;
   price: number;
   legs: { brokerAccountId: string; quantity: number }[];
+  /** Screen the order came from, for the basket name and audit note. */
+  source?: "Stock view" | "Family Members";
 }
 
 export interface MultiOrderResult {
@@ -54,10 +56,11 @@ export async function placeMultiAccountOrder(input: MultiOrderInput): Promise<Mu
   if (accounts.length !== new Set(legs.map((l) => l.brokerAccountId)).size) return { error: "One of the accounts was not found." };
 
   const side = input.side === "BUY" ? "BUY" : "SELL";
+  const from = input.source === "Family Members" ? "Family Members" : "Stock view";
   const basket = await db.basket.create({
     data: {
       tenantId: tenant.id,
-      name: `Stock view: ${side === "BUY" ? "buy" : "sell"} ${instrument.symbol} in ${legs.length} account${legs.length > 1 ? "s" : ""}`,
+      name: `${from}: ${side === "BUY" ? "buy" : "sell"} ${instrument.symbol} in ${legs.length} account${legs.length > 1 ? "s" : ""}`,
       status: "SUBMITTED",
       submittedAt: new Date(),
       createdById: user.id,
@@ -76,9 +79,10 @@ export async function placeMultiAccountOrder(input: MultiOrderInput): Promise<Mu
       },
     },
   });
-  const { queued, waiting, failures } = await sendBasketLegs({ tenantId: tenant.id, user }, basket.id, "Stock view, several accounts at once. ");
+  const { queued, waiting, failures } = await sendBasketLegs({ tenantId: tenant.id, user }, basket.id, `${from}, ${legs.length > 1 ? "several accounts at once" : "one account"}. `);
   revalidatePath("/broker-hub/stock");
   revalidatePath("/broker-hub/trade");
+  revalidatePath("/family");
   const summary = `${queued} order${queued === 1 ? "" : "s"} sent to the office PC for Angel, ${waiting} awaiting approval.`;
   return failures.length ? { error: `${summary} Not accepted: ${failures.join(" · ")}` } : { ok: summary };
 }

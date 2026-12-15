@@ -5,33 +5,19 @@ import {
   Button,
   Card,
   DataTable,
-  MetricCard,
   PageHeader,
-  type BadgeTone,
   type DataTableColumn,
 } from "@/components/ui";
 import { Icon } from "@/components/icons";
-import Link from "next/link";
+import { FamilyExplorer } from "@/components/family/FamilyExplorer";
+import { parseScope } from "@/lib/family/scope";
 
 import { ROUTES } from "@/config/routes";
-import { formatCompactINR } from "@/lib/format";
 import { listLegalEntities } from "@/server/data/family";
-import { listMemberSummaries, type MemberSummary } from "@/server/data/memberView";
-import type { EntityType, LegalEntity, MemberStatus } from "@/types/family";
+import { getFamilyExplorer } from "@/server/data/familyHoldings";
+import type { EntityType, LegalEntity } from "@/types/family";
 
 export const metadata: Metadata = { title: "Family Members" };
-
-const memberStatusTone: Record<MemberStatus, BadgeTone> = {
-  active: "success",
-  onboarding: "warning",
-  inactive: "neutral",
-};
-
-const memberStatusLabel: Record<MemberStatus, string> = {
-  active: "Active",
-  onboarding: "Onboarding",
-  inactive: "Inactive",
-};
 
 const entityTypeLabel: Record<EntityType, string> = {
   individual: "Individual",
@@ -78,78 +64,14 @@ const entityColumns: DataTableColumn<LegalEntity>[] = [
   },
 ];
 
-function initials(name: string): string {
-  return name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-}
-
-/** Status the family sees: Active once an Angel account is linked and synced. */
-function statusOf(m: MemberSummary): MemberStatus {
-  return m.live ? "active" : m.status;
-}
-
-function MemberCard({ m }: { m: MemberSummary }) {
-  const status = statusOf(m);
-  return (
-    <Link
-      href={`${ROUTES.family}/${m.id}`}
-      prefetch={false}
-      className="group block min-w-0 rounded-xl3 bg-card p-5 shadow-card transition hover:shadow-float sm:p-6"
-    >
-      <div className="flex items-start gap-3">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand-blue/10 text-[15px] font-semibold text-brand-blue">
-          {initials(m.name)}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="block truncate text-[17px] font-semibold text-ink group-hover:text-brand-blue">{m.name}</span>
-          <span className="block truncate text-xs text-muted">
-            {m.relationship === "huf" ? "HUF" : toTitleCase(m.relationship)}
-            {m.pan ? ` · PAN ${m.pan}` : " · PAN not linked"}
-          </span>
-        </span>
-        <Badge tone={memberStatusTone[status]} dot>
-          {memberStatusLabel[status]}
-        </Badge>
-      </div>
-      <div className="mt-5 flex items-end justify-between gap-3">
-        <div>
-          <p className="text-xs text-muted">Value</p>
-          <p className="text-[26px] font-semibold leading-8 tracking-[-0.02em] tabular-nums text-ink">{formatCompactINR(m.value)}</p>
-        </div>
-        {m.dayChange !== 0 && (
-          <span className={`text-[13px] font-semibold tabular-nums ${m.dayChange > 0 ? "text-up" : "text-down"}`}>
-            Today {m.dayChange > 0 ? "+" : ""}{formatCompactINR(m.dayChange)}
-          </span>
-        )}
-      </div>
-      <dl className="mt-4 grid grid-cols-3 gap-2 [&>div]:min-w-0 border-t border-line pt-4 text-[13px]">
-        <div>
-          <dt className="text-xs text-muted">Angel accounts</dt>
-          <dd className="truncate font-semibold tabular-nums text-ink">{m.accounts.length ? m.accounts.map((a) => a.clientCode).join(", ") : "None"}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted">Cash</dt>
-          <dd className="font-semibold tabular-nums text-ink">{formatCompactINR(m.cash)}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-muted">Insurance</dt>
-          <dd className="font-semibold tabular-nums text-ink">{m.policyCount ? formatCompactINR(m.insuranceCover) : "None"}</dd>
-        </div>
-      </dl>
-    </Link>
-  );
-}
-
-export default async function FamilyPage() {
-  const [familyMembers, legalEntities] = await Promise.all([listMemberSummaries(), listLegalEntities()]);
-  const combinedNetWorth = familyMembers.reduce((sum, member) => sum + member.value, 0);
-  const activePans = new Set(familyMembers.map((member) => member.pan).filter(Boolean)).size;
-  const onboardingCount = familyMembers.filter((member) => statusOf(member) === "onboarding").length;
+export default async function FamilyPage({ searchParams }: { searchParams: Promise<{ v?: string }> }) {
+  const [{ v }, explorer, legalEntities] = await Promise.all([searchParams, getFamilyExplorer(), listLegalEntities()]);
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow="V J Desai Family · Wealth"
         title="Family Members"
-        description="Every member with their Angel accounts, value, cash and insurance. Open a member to see their holdings, orders, policies and documents."
+        description="The whole family, each member and each Angel account in one list. Pick one to see its holdings, long-term and short-term quantity, and to buy or sell in those accounts only."
         actions={
           <Button
             variant="outline"
@@ -163,51 +85,13 @@ export default async function FamilyPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
-        <MetricCard
-          label="Family Members"
-          value={String(familyMembers.length)}
-          sublabel="Registered in governance"
-          icon={<Icon name="family" size={18} />}
-        />
-        <MetricCard
-          label="Legal Entities"
-          value={String(legalEntities.length)}
-          sublabel="Linked structures"
-          icon={<Icon name="shield" size={18} />}
-        />
-        <MetricCard
-          label="Combined Net Worth"
-          value={formatCompactINR(combinedNetWorth)}
-          sublabel="Holdings at last price plus Angel cash"
-          tone="positive"
-        />
-        <MetricCard
-          label="Active PANs"
-          value={String(activePans)}
-          sublabel="Distinct tax identities"
-        />
-        <MetricCard
-          label="Onboarding"
-          value={String(onboardingCount)}
-          sublabel="Pending activation"
-          tone={onboardingCount > 0 ? "warning" : "default"}
-        />
-      </div>
-
-      <section aria-label="Members">
-        {familyMembers.length === 0 ? (
-          <Card>
-            <p className="py-6 text-sm text-muted">No family members yet. Add them in Master Data.</p>
-          </Card>
-        ) : (
-          <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-            {familyMembers.map((m) => (
-              <MemberCard key={m.id} m={m} />
-            ))}
-          </div>
-        )}
-      </section>
+      {explorer.members.length === 0 ? (
+        <Card>
+          <p className="py-6 text-sm text-muted">No family members yet. Add them in Master Data.</p>
+        </Card>
+      ) : (
+        <FamilyExplorer data={explorer} initialScope={parseScope(v, explorer.members)} />
+      )}
 
       <Card
         title="Legal Entities"

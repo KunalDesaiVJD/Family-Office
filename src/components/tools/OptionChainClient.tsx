@@ -11,7 +11,7 @@ import type { ToolAccount, Underlying } from "@/server/data/tradingTools";
 import { fieldCls, labelCls } from "./InstrumentPicker";
 
 const fmt = (n: number | null | undefined, d = 2) => (n === null || n === undefined || !Number.isFinite(n) ? "–" : formatNumber(n, d));
-const compact = (n: number) => (n >= 1e7 ? `${(n / 1e7).toFixed(2)} Cr` : n >= 1e5 ? `${(n / 1e5).toFixed(2)} L` : formatNumber(n));
+const compact = (n: number) => formatNumber(n);
 
 function OiCell({ oi, max, side }: { oi: number; max: number; side: "call" | "put" }) {
   const pct = max > 0 ? Math.round((oi / max) * 100) : 0;

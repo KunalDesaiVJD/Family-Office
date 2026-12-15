@@ -14,7 +14,7 @@ const EXPIRIES: { key: ExpiryBucket; label: string }[] = [
   { key: "FAR", label: "Far month" },
 ];
 
-const compact = (n: number) => (Math.abs(n) >= 1e7 ? `${(n / 1e7).toFixed(2)} Cr` : Math.abs(n) >= 1e5 ? `${(n / 1e5).toFixed(2)} L` : formatNumber(n));
+const compact = (n: number) => formatNumber(n);
 
 function MoverTable({ title, description, rows, show }: { title: string; description: string; rows: MoverRow[]; show: "price" | "oi" }) {
   return (
