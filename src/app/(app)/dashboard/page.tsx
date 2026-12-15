@@ -52,7 +52,7 @@ export default async function DashboardPage() {
         holdings={market.holdings}
         watchlist={market.watchlist}
         indices={market.indices}
-        accounts={d.brokerAccounts.map((a) => ({ id: a.id, memberId: a.memberId, owner: a.ownerName, clientCode: a.clientCode, equity: a.equityValue, cash: a.cashBalance }))}
+        accounts={d.brokerAccounts.map((a) => ({ id: a.id, memberId: a.memberId, owner: a.ownerName, clientCode: a.clientCode, equity: a.equityValue, cash: a.cashBalance, source: a.valuationSource, asOf: a.valuationAsOf }))}
         syncedValue={m.consolidatedNetWorth}
       />
 

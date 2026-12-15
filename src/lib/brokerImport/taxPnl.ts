@@ -168,14 +168,17 @@ export function openHoldingRows(sheet: SheetRows): ParsedOpenHolding[] {
       header = row;
       continue;
     }
-    if (!header) {
-      if (new Set(present).size === 1) {
-        section = present[0];
-        const m = /open holdings? as (?:of|on)\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i.exec(section);
-        if (m) asOf = dmyToIso(m[1]) ?? asOf;
-      }
+    // A section title ("Open Holdings as of dd/mm/yyyy") repeats one value
+    // across the row. Angel puts it straight under the previous section's
+    // header when that section is empty, so it also ends that section.
+    if (new Set(present).size === 1) {
+      header = null;
+      section = present[0];
+      const m = /open holdings? as (?:of|on)\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i.exec(section);
+      if (m) asOf = dmyToIso(m[1]) ?? asOf;
       continue;
     }
+    if (!header) continue;
     const rec: Record<string, string> = {};
     header.forEach((h, i) => {
       if (h) rec[h] = row[i] ?? "";

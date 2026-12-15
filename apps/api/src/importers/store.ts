@@ -99,6 +99,10 @@ export class StatementStore {
   async importDocument(doc: ReportDocument): Promise<{ outcome: ImportOutcome; rows: number; message?: string }> {
     if (await this.isKnown(doc.hash)) {
       if (doc.report?.kind === "TAX_PNL") await this.backfillOpenHoldings(doc.report).catch(() => undefined);
+      if (doc.report?.kind === "CONTRACT_NOTE") {
+        const fixed = await this.refreshContractNote(doc.report, doc.hash).catch(() => false);
+        if (fixed) return { outcome: "imported", rows: doc.report.trades.length, message: "Levies re-read from the contract note." };
+      }
       return { outcome: "known", rows: 0 };
     }
     const report = doc.report;
@@ -313,45 +317,72 @@ export class StatementStore {
         account.tenantId, account.id, r.clientCode, "CONTRACT_NOTE", "IMPORTED", doc, r.trades.length,
         `Contract note ${r.contractNoteNo}`, { from: r.tradeDate, to: r.tradeDate }, tx,
       );
-      for (const o of r.obligations) {
-        const exchangeKey = o.exchange.toUpperCase();
-        const own = r.trades.filter((t) => `${t.exchange}-${t.segment}`.replace(/\s+/g, "") === exchangeKey.replace(/\s+/g, ""));
-        const data = {
-          tenantId: account.tenantId,
-          brokerAccountId: account.id,
-          importFileId: file.id,
-          contractNoteNo: r.contractNoteNo,
-          exchange: exchangeKey,
-          tradeDate: day(r.tradeDate),
-          settlementDate: r.settlementDate ? day(r.settlementDate) : null,
-          payInPayOut: D(o.payInPayOut),
-          brokerage: D(own.reduce((s, t) => s + t.brokerage, 0)),
-          stt: D(o.stt),
-          gst: D(o.cgst + o.sgst + o.igst),
-          exchangeCharges: D(o.exchangeCharges),
-          sebiFees: D(o.sebiFees),
-          stampDuty: D(o.stampDuty),
-          otherCharges: D(o.ipfCharges + o.otherCharges),
-          tradeCount: own.length,
-        };
-        await tx.contractNote.upsert({
-          where: { brokerAccountId_contractNoteNo_exchange: { brokerAccountId: account.id, contractNoteNo: r.contractNoteNo, exchange: exchangeKey } },
-          create: data,
-          update: data,
-        });
-      }
-      for (const t of r.trades) {
-        const key = fillKey(t.exchange, t.segment, t.tradeNo ?? "", t.orderNo);
-        const row = this.tradeRow(account, t, "CONTRACT_NOTE", key, file.id);
-        // A fill SmartAPI stored first gets the contract note's charges and ISIN.
-        await tx.brokerTrade.upsert({
-          where: { brokerAccountId_dedupeKey: { brokerAccountId: account.id, dedupeKey: key } },
-          create: row,
-          update: row,
-        });
-      }
+      await this.writeContractNote(tx, account, r, file.id);
     }, { timeout: 60_000 });
     return { outcome: "imported" as const, rows: r.trades.length };
+  }
+
+  private async writeContractNote(tx: Prisma.TransactionClient, account: Account, r: ParsedContractNote, fileId: string) {
+    for (const o of r.obligations) {
+      const exchangeKey = o.exchange.toUpperCase();
+      const own = r.trades.filter((t) => `${t.exchange}-${t.segment}`.replace(/\s+/g, "") === exchangeKey.replace(/\s+/g, ""));
+      const data = {
+        tenantId: account.tenantId,
+        brokerAccountId: account.id,
+        importFileId: fileId,
+        contractNoteNo: r.contractNoteNo,
+        exchange: exchangeKey,
+        tradeDate: day(r.tradeDate),
+        settlementDate: r.settlementDate ? day(r.settlementDate) : null,
+        payInPayOut: D(o.payInPayOut),
+        brokerage: D(own.reduce((s, t) => s + t.brokerage, 0)),
+        stt: D(o.stt),
+        gst: D(o.cgst + o.sgst + o.igst),
+        exchangeCharges: D(o.exchangeCharges),
+        sebiFees: D(o.sebiFees),
+        stampDuty: D(o.stampDuty),
+        otherCharges: D(o.ipfCharges + o.otherCharges),
+        tradeCount: own.length,
+      };
+      await tx.contractNote.upsert({
+        where: { brokerAccountId_contractNoteNo_exchange: { brokerAccountId: account.id, contractNoteNo: r.contractNoteNo, exchange: exchangeKey } },
+        create: data,
+        update: data,
+      });
+    }
+    for (const t of r.trades) {
+      const key = fillKey(t.exchange, t.segment, t.tradeNo ?? "", t.orderNo);
+      const row = this.tradeRow(account, t, "CONTRACT_NOTE", key, fileId);
+      // A fill SmartAPI stored first gets the contract note's charges and ISIN.
+      await tx.brokerTrade.upsert({
+        where: { brokerAccountId_dedupeKey: { brokerAccountId: account.id, dedupeKey: key } },
+        create: row,
+        update: row,
+      });
+    }
+  }
+
+  /**
+   * A contract note imported before the levy columns were read correctly
+   * (exchange charges, SEBI fees, stamp duty and the net amount had shifted
+   * one column): rewrite its levies and its trades' charges from the file.
+   */
+  private async refreshContractNote(r: ParsedContractNote, hash: string): Promise<boolean> {
+    const account = await this.account(r.clientCode, r.clientName);
+    if (!account) return false;
+    const file = await this.db.brokerImportFile.findFirst({ where: { contentHash: hash, status: "IMPORTED", brokerAccountId: account.id }, select: { id: true } });
+    if (!file) return false;
+    const stored = await this.db.contractNote.findMany({ where: { brokerAccountId: account.id, contractNoteNo: r.contractNoteNo } });
+    const close = (a: Prisma.Decimal, b: number) => Math.abs(Number(a) - b) < 0.005;
+    const same =
+      stored.length === r.obligations.length &&
+      r.obligations.every((o) => {
+        const c = stored.find((x) => x.exchange === o.exchange.toUpperCase());
+        return c && close(c.exchangeCharges, o.exchangeCharges) && close(c.sebiFees, o.sebiFees) && close(c.stampDuty, o.stampDuty) && close(c.otherCharges, o.ipfCharges + o.otherCharges);
+      });
+    if (same) return false;
+    await this.db.$transaction((tx) => this.writeContractNote(tx, account, r, file.id), { timeout: 60_000 });
+    return true;
   }
 
   private async taxPnl(account: Account, r: ParsedTaxPnl, doc: ReportDocument) {

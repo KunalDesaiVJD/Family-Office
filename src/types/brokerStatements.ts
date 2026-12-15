@@ -74,6 +74,9 @@ export interface BrokerPnlStatementRow {
   taxable: number;
   ledgerClosing: number;
   realisedCount: number;
+  /** Unrealised gain or loss on open holdings at Angel's closing rate on the statement date. */
+  stUnrealised: number;
+  ltUnrealised: number;
 }
 
 export interface BrokerRealisedRow {

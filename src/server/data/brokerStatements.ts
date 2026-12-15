@@ -192,6 +192,8 @@ export async function getPnlStatements(): Promise<{
           taxable: pick(s, /Total Taxable P&L/i, /^Net PnL$/i),
           ledgerClosing: pick(s, /Ledger Closing Balance/i),
           realisedCount: st.realised.length,
+          stUnrealised: pick(s, /Short term unrealised/i),
+          ltUnrealised: pick(s, /Long term unrealised/i),
         };
       })
       .sort((a, b) => b.financialYear.localeCompare(a.financialYear) || a.account.localeCompare(b.account)),

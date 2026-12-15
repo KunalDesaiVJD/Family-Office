@@ -3,6 +3,8 @@ import "server-only";
 import { getDb } from "../db";
 import { withTenant } from "../tenant";
 import { iso, lower, num } from "./mappers";
+import { latestAccountHoldings } from "./accountHoldings";
+import { getStatementBook } from "./statementBook";
 import { getBrokerLedger, getBrokerTrades } from "./brokerStatements";
 import type {
   AngelAccount,
@@ -61,22 +63,11 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
     const ids = accounts.map((a) => a.id);
     const label = new Map(accounts.map((a) => [a.id, a.ownerName]));
 
-    // Latest snapshot per account: rows sharing the account's newest asOf.
-    const latest = await db.holdingSnapshot.groupBy({
-      by: ["brokerAccountId"],
-      where: { tenantId, brokerAccountId: { in: ids } },
-      _max: { asOf: true },
-    });
-    const snapshots = latest.length
-      ? await db.holdingSnapshot.findMany({
-          where: {
-            tenantId,
-            OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })),
-          },
-          include: { instrument: true },
-          orderBy: { value: "desc" },
-        })
-      : [];
+    // Latest holdings per account: the live snapshot, or Angel's latest
+    // statement for accounts without a live login since that statement.
+    const [allHoldings, book] = await Promise.all([latestAccountHoldings(tenantId), getStatementBook(tenantId).catch(() => null)]);
+    const idSet = new Set(ids);
+    const snapshots = allHoldings.filter((h) => idSet.has(h.brokerAccountId));
 
     const [orders, trades, positions, brokerTrades, ledger] = await Promise.all([
       db.order.findMany({ where: { tenantId, brokerAccountId: { in: ids } }, orderBy: { createdAt: "desc" }, take: 200 }),
@@ -92,20 +83,22 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
 
     const holdings: AngelHolding[] = snapshots.map((h) => ({
       account: label.get(h.brokerAccountId) ?? h.brokerAccountId,
-      symbol: h.instrument.symbol,
-      name: h.instrument.name,
-      quantity: num(h.quantity),
-      avgPrice: num(h.avgPrice),
-      ltp: num(h.ltp),
-      value: num(h.value),
+      symbol: h.symbol,
+      name: h.name,
+      quantity: h.quantity,
+      avgPrice: h.avgPrice,
+      ltp: h.ltp,
+      value: h.value,
       dayChangePct: h.dayChangePct,
-      sector: h.instrument.sector ?? "",
+      sector: h.sector,
     }));
 
     const angelAccounts: AngelAccount[] = accounts.map((a) => {
       const own = snapshots.filter((h) => h.brokerAccountId === a.id);
-      const value = own.reduce((s, h) => s + num(h.value), 0);
-      const weighted = own.reduce((s, h) => s + num(h.value) * h.dayChangePct, 0);
+      const value = own.reduce((s, h) => s + h.value, 0);
+      const weighted = own.reduce((s, h) => s + h.value * h.dayChangePct, 0);
+      const st = book?.get(a.id);
+      const cashFromStatement = st?.inUse ? st.cash : null;
       const status = lower<string>(a.connectionStatus);
       return {
         id: a.id,
@@ -122,8 +115,8 @@ export function getBrokerHubData(): Promise<BrokerHubData> {
           holdingsCount: own.length,
           holdingsValue: value,
           dayChangePct: value ? weighted / value : 0,
-          availableCash: num(a.cashBalance),
-          net: num(a.netMargin) || num(a.cashBalance),
+          availableCash: cashFromStatement ?? num(a.cashBalance),
+          net: cashFromStatement ?? (num(a.netMargin) || num(a.cashBalance)),
           utilised: 0,
         },
       };

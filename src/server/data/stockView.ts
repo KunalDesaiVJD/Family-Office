@@ -3,6 +3,7 @@ import "server-only";
 import { averageCost, baseSymbol, isSameStock, type StockKey } from "@/lib/portfolio/stockView";
 import { getDb } from "../db";
 import { getCurrentTenantId } from "../tenant";
+import { latestAccountHoldings } from "./accountHoldings";
 import { num } from "./mappers";
 import { toInstrumentOption } from "./market";
 import { getPortfolioData } from "./portfolio";
@@ -184,20 +185,14 @@ export async function getStockView(symbol: string): Promise<StockView | null> {
 }
 
 async function latestHoldingsFor(tenantId: string) {
-  const db = getDb();
-  const latest = await db.holdingSnapshot.groupBy({ by: ["brokerAccountId"], where: { tenantId }, _max: { asOf: true } });
-  if (latest.length === 0) return [];
-  const rows = await db.holdingSnapshot.findMany({
-    where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })) },
-    include: { instrument: { select: { symbol: true, isin: true } } },
-  });
-  return rows.map((r) => ({
+  // Live snapshot or, for accounts without a live login, Angel's latest statement.
+  return (await latestAccountHoldings(tenantId)).map((r) => ({
     brokerAccountId: r.brokerAccountId,
-    symbol: r.instrument.symbol,
-    isin: r.instrument.isin,
-    quantity: num(r.quantity),
-    avgPrice: num(r.avgPrice),
-    ltp: num(r.ltp),
+    symbol: r.symbol,
+    isin: r.isin,
+    quantity: r.quantity,
+    avgPrice: r.avgPrice,
+    ltp: r.ltp,
   }));
 }
 

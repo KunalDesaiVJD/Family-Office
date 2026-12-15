@@ -6,6 +6,7 @@ import { INDEX_INSTRUMENTS, intervalFor, normalizeDepth, quoteKey, type Candle, 
 import { segmentForExchange } from "@/lib/trading/angelRules";
 import { getDb } from "../db";
 import { num } from "./mappers";
+import { getStatementBook } from "./statementBook";
 import type { InstrumentOption } from "./trading";
 
 export interface QuoteView {
@@ -58,6 +59,10 @@ export interface HoldingView {
   dayPnl: number;
   dayPct: number;
   instrument: InstrumentOption | null;
+  /** "statement": from Angel's latest statement (no live API login), valued at Angel's closing rate. */
+  source?: "live" | "statement";
+  /** Statement date (YYYY-MM-DD) for statement rows. */
+  asOf?: string;
 }
 
 export interface PositionView {
@@ -272,6 +277,10 @@ export async function getMarketData(tenantId: string, userId: string, watchlistI
     };
   });
 
+  // Accounts without a live sync since Angel's latest statement: holdings from the statement.
+  const statementViews = await statementHoldingViews(tenantId, label).catch(() => ({ views: [] as HoldingView[], accounts: new Set<string>() }));
+  const liveViews = holdingViews.filter((h) => !statementViews.accounts.has(h.brokerAccountId));
+
   const newest = [...quoteBy.values()].reduce<Date | null>((m, q) => (!m || q.updatedAt > m ? q.updatedAt : m), null);
   return {
     indices: INDEX_INSTRUMENTS.map((i) => quoteView(i, quoteBy.get(quoteKey(i.exchange, i.token)))),
@@ -281,10 +290,65 @@ export async function getMarketData(tenantId: string, userId: string, watchlistI
       const inst = instBy.get(quoteKey(w.exchange, w.token));
       return { ...quoteView(w, quoteBy.get(quoteKey(w.exchange, w.token))), id: w.id, instrument: inst ? toInstrumentOption(inst) : null };
     }),
-    holdings: holdingViews.sort((a, b) => b.current - a.current),
+    holdings: [...liveViews.map((h) => ({ ...h, source: "live" as const })), ...statementViews.views].sort((a, b) => b.current - a.current),
     positions: positionViews,
     quotesUpdatedAt: newest ? newest.toISOString() : null,
   };
+}
+
+/** Statement holdings as HoldingView rows, linked to Angel's instrument list where the symbol is known. */
+async function statementHoldingViews(tenantId: string, label: Map<string, string>): Promise<{ views: HoldingView[]; accounts: Set<string> }> {
+  const book = await getStatementBook(tenantId);
+  const inUse = [...book.values()].filter((a) => a.inUse);
+  const accounts = new Set(inUse.map((a) => a.brokerAccountId));
+  if (!inUse.length) return { views: [], accounts };
+  const symbols = [...new Set(inUse.flatMap((a) => a.holdings.map((h) => h.symbol.toUpperCase())))];
+  const instruments = symbols.length
+    ? await getDb().brokerInstrument.findMany({
+        where: {
+          OR: [
+            { exchange: "NSE", symbol: { in: symbols.flatMap((s) => [`${s}-EQ`, `${s}-BE`, s]) } },
+            { exchange: "BSE", symbol: { in: symbols } },
+          ],
+        },
+      })
+    : [];
+  const instFor = (symbol: string) => {
+    const s = symbol.toUpperCase();
+    return (
+      instruments.find((i) => i.exchange === "NSE" && i.symbol === `${s}-EQ`) ??
+      instruments.find((i) => i.exchange === "NSE" && (i.symbol === `${s}-BE` || i.symbol === s)) ??
+      instruments.find((i) => i.exchange === "BSE" && i.symbol === s)
+    );
+  };
+  const views: HoldingView[] = inUse.flatMap((a) =>
+    a.holdings.map((h) => {
+      const inst = instFor(h.symbol);
+      const current = h.value;
+      return {
+        key: `${a.brokerAccountId}:stmt:${h.isin ?? h.symbol}`,
+        brokerAccountId: a.brokerAccountId,
+        isin: h.isin,
+        account: label.get(a.brokerAccountId) ?? a.clientCode,
+        symbol: h.symbol,
+        exchange: inst?.exchange ?? "NSE",
+        token: inst?.token ?? "",
+        quantity: h.quantity,
+        avgPrice: h.quantity ? h.buyValue / h.quantity : h.avgBuyPrice,
+        ltp: h.closingRate,
+        invested: h.buyValue,
+        current,
+        pnl: current - h.buyValue,
+        pnlPct: h.buyValue ? ((current - h.buyValue) / h.buyValue) * 100 : 0,
+        dayPnl: 0,
+        dayPct: 0,
+        instrument: inst ? toInstrumentOption(inst) : null,
+        source: "statement" as const,
+        asOf: a.asOf,
+      };
+    }),
+  );
+  return { views, accounts };
 }
 
 export interface ChartData {

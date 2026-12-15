@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parseContractNote, parseLedger, parseTaxPnl, parseTradeSummary, type TextLine } from "@/lib/brokerImport";
+import { openHoldingRows } from "@/lib/brokerImport/taxPnl";
 
 // Lines are built the way pdfText.ts reconstructs them: cells with x positions.
 let y = 800;
@@ -120,5 +121,55 @@ describe("tax P&L", () => {
     expect(r.realised[0]).toMatchObject({ category: "DELIVERY", symbol: "ABC", netPnl: 124, shortTerm: 125, sellDate: "2026-05-01" });
     expect(r.dividends).toEqual([{ isin: "INE000000001", symbol: "ABC", date: "2026-05-22", quantity: 10, rate: 2, amount: 20 }]);
     expect(r.summary["Total Taxable P&L"]).toBe(120);
+  });
+});
+
+describe("tax P&L open holdings under an empty Open Sell section", () => {
+  // Angel's real layout: the empty "Open Sell" header sits straight above the
+  // "Open Holdings as of" title with no blank row between them.
+  const sheet = {
+    name: "Equity+Bonds+SGB Trade Details",
+    rows: [
+      ["Open Sell", "Open Sell"],
+      ["ISIN", "Scrip Name", "Quantity", "Sell Date", "Avg Sell Price", "Sell Value", "Charges and Statutory Levies", "STT"],
+      ["Open Holdings as of 15/12/2026", "Open Holdings as of 15/12/2026"],
+      ["ISIN", "Scrip Name", "Quantity", "Avg Buy Price", "Buy Value", "Charges and Statutory Levies", "STT", "Closing rate", "Turnover", "Short term Unrealised P&L", "Long term Unrealised P&L"],
+      ["INE364U01010", "ADANIGREEN", 150, 1166.64, 174582.5, 0, 0, 1145.6, 0, -3463.44, 307.57],
+      ["Sub total", "", "", "", 174582.5],
+      ["Qty Breakup", "Qty Breakup"],
+      ["ISIN", "Scrip Name", "Total Qty", "DP Qty", "Pool Qty", "CUSPA Qty", "MTF Qty", "Pledge Qty", "Long term quantity", "Short term quantity"],
+      ["INE364U01010", "ADANIGREEN", 150, 150, 0, 0, 0, 0, 90, 60],
+    ],
+  };
+  it("reads the holdings, closing rate and long/short-term split", () => {
+    expect(openHoldingRows(sheet)).toEqual([
+      {
+        asOf: "2026-12-15",
+        isin: "INE364U01010",
+        symbol: "ADANIGREEN",
+        quantity: 150,
+        avgBuyPrice: 1166.64,
+        buyValue: 174582.5,
+        closingRate: 1145.6,
+        stUnrealised: -3463.44,
+        ltUnrealised: 307.57,
+        ltQty: 90,
+        stQty: 60,
+      },
+    ]);
+  });
+});
+
+describe("contract note obligation with the net amount column", () => {
+  // Angel's current layout: CGST and SGST (no IGST column) and the net amount last.
+  const r = parseContractNote([
+    L(1, [400, "CONTRACT NOTE CUM TAX INVOICE"]),
+    L(1, [300, "Contract Note No"], [420, ": 0091739588"]),
+    L(1, [300, "Trade Date"], [420, ": 14/12/2026"]),
+    L(1, [20, "Client Code(UCC)"], [120, ": X12345(YA/SMIR)"]),
+    L(1, [27, "NSE-CAPITAL"], [76, "47422.53"], [126, "47.00"], [171, "48.98"], [217, "4.41"], [262, "4.41"], [307, "1.46"], [352, "0.05"], [390, "0.00"], [427, "0.00"], [472, "0.00"], [526, "47365.21"]),
+  ]);
+  it("maps exchange, SEBI and stamp to their own columns", () => {
+    expect(r.obligations[0]).toMatchObject({ stt: 47, cgst: 4.41, sgst: 4.41, igst: 0, exchangeCharges: 1.46, sebiFees: 0.05, stampDuty: 0, ipfCharges: 0, otherCharges: 0 });
   });
 });

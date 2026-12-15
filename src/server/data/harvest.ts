@@ -15,6 +15,7 @@ import {
 } from "@/lib/tax/harvest";
 import { getDb } from "../db";
 import { getCurrentTenantId } from "../tenant";
+import { latestAccountHoldings } from "./accountHoldings";
 import { num } from "./mappers";
 import { getPortfolioData } from "./portfolio";
 
@@ -360,14 +361,8 @@ export async function getHarvestData(settings: HarvestSettings, now = new Date()
 }
 
 async function latestSnapshots(tenantId: string) {
-  const db = getDb();
-  const latest = await db.holdingSnapshot.groupBy({ by: ["brokerAccountId"], where: { tenantId }, _max: { asOf: true } });
-  if (latest.length === 0) return [];
-  const rows = await db.holdingSnapshot.findMany({
-    where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })) },
-    include: { instrument: { select: { isin: true } } },
-  });
-  return rows.map((r) => ({ brokerAccountId: r.brokerAccountId, isin: r.instrument.isin, quantity: num(r.quantity), avgPrice: num(r.avgPrice), ltp: num(r.ltp) }));
+  // Live snapshot or, for accounts without a live login, Angel's latest statement.
+  return (await latestAccountHoldings(tenantId)).map((r) => ({ brokerAccountId: r.brokerAccountId, isin: r.isin, quantity: r.quantity, avgPrice: r.avgPrice, ltp: r.ltp }));
 }
 
 async function liveQuotesByBase(db: ReturnType<typeof getDb>, bases: string[]): Promise<Map<string, number>> {

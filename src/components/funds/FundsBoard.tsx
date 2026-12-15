@@ -15,6 +15,18 @@ export interface FundsBoardRow {
   /** "ok" | "deposit" | "withdrawal" | "unknown" | "short" */
   state: "ok" | "deposit" | "withdrawal" | "unknown" | "short";
   text: string;
+  /** Angel ledger balance from the latest statement, for accounts without a live API login. */
+  statement?: { cash: number; asOf: string } | null;
+}
+
+const shortDate = (isoDay: string) =>
+  new Date(`${isoDay}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
+/** Angel's figure: live funds, else the statement's ledger balance with its date. */
+function angelText(r: FundsBoardRow): string {
+  if (r.angel !== null) return formatINR(r.angel);
+  if (r.statement) return `${formatINR(r.statement.cash)} (ledger, ${shortDate(r.statement.asOf)})`;
+  return "–";
 }
 
 const CHIP: Record<FundsBoardRow["state"], string> = {
@@ -36,7 +48,7 @@ export function FundsBoard({ rows, accounts }: { rows: FundsBoardRow[]; accounts
   const chip = (r: FundsBoardRow) => {
     const diff = r.angel === null ? 0 : r.angel - r.books;
     const label =
-      r.state === "ok" ? "Matched" : r.state === "deposit" ? `Report deposit ${formatINR(Math.abs(diff))}` : r.state === "withdrawal" ? `Report withdrawal ${formatINR(Math.abs(diff))}` : r.state === "short" ? "Angel short of funds" : "Angel not synced";
+      r.state === "ok" ? "Matched" : r.state === "deposit" ? `Report deposit ${formatINR(Math.abs(diff))}` : r.state === "withdrawal" ? `Report withdrawal ${formatINR(Math.abs(diff))}` : r.state === "short" ? "Angel short of funds" : r.statement ? `As on ${shortDate(r.statement.asOf)} (statement)` : "Angel not synced";
     const actionable = r.state === "deposit" || r.state === "withdrawal";
     return actionable ? (
       <button
@@ -87,7 +99,7 @@ export function FundsBoard({ rows, accounts }: { rows: FundsBoardRow[]; accounts
                     <tr key={r.id}>
                       <td className="px-6 py-3 font-medium text-ink">{r.label}</td>
                       <td className="px-4 py-3 text-right tabular-nums text-ink">{formatINR(r.books)}</td>
-                      <td className="px-4 py-3 text-right tabular-nums text-ink">{r.angel === null ? "–" : formatINR(r.angel)}</td>
+                      <td className="px-4 py-3 text-right tabular-nums text-ink">{angelText(r)}</td>
                       <td className={`px-4 py-3 text-right tabular-nums ${diff ? "font-semibold text-ink" : "text-muted"}`}>{diff === null ? "–" : formatINR(diff)}</td>
                       <td className="px-6 py-3 text-right">{chip(r)}</td>
                     </tr>
@@ -105,7 +117,7 @@ export function FundsBoard({ rows, accounts }: { rows: FundsBoardRow[]; accounts
                 </div>
                 <div className="flex justify-between text-xs tabular-nums text-muted">
                   <span>Books {formatINR(r.books)}</span>
-                  <span>Angel {r.angel === null ? "–" : formatINR(r.angel)}</span>
+                  <span>Angel {angelText(r)}</span>
                 </div>
               </li>
             ))}

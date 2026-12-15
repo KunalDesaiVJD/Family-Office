@@ -21,6 +21,10 @@ export interface HomeAccount {
   clientCode: string;
   equity: number;
   cash: number;
+  /** "statement": valued from Angel's latest statement (no live API login). */
+  source?: "live" | "statement";
+  /** Statement date (YYYY-MM-DD) when source is "statement". */
+  asOf?: string;
 }
 
 interface Props {
@@ -55,6 +59,11 @@ function patchHolding(h: HoldingView, t: LiveTick): HoldingView {
   };
 }
 
+/** "15 Dec 2026" */
+export function shortDate(isoDay: string): string {
+  return isoDay ? new Date(`${isoDay}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }) : "";
+}
+
 function initials(name: string): string {
   return name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
 }
@@ -68,6 +77,8 @@ interface MemberRow {
   total: number;
   day: number;
   live: boolean;
+  /** Latest statement date when any of the member's accounts is valued from a statement. */
+  statementAsOf: string;
 }
 
 /** One row per family member: all their Angel accounts at live prices plus cash. */
@@ -78,12 +89,13 @@ function groupMembers(accounts: HomeAccount[], holdings: HoldingView[]): MemberR
     const live = holdings.filter((h) => h.account.endsWith(`· ${a.clientCode}`));
     const eq = live.length ? live.reduce((s, h) => s + h.current, 0) : a.equity;
     const day = live.reduce((s, h) => s + h.dayPnl, 0);
-    const r = rows.get(key) ?? { key, memberId: a.memberId, owner: a.owner, codes: [], cash: 0, total: 0, day: 0, live: false };
+    const r = rows.get(key) ?? { key, memberId: a.memberId, owner: a.owner, codes: [], cash: 0, total: 0, day: 0, live: false, statementAsOf: "" };
     r.codes.push(a.clientCode);
     r.cash += a.cash;
     r.total += eq + a.cash;
     r.day += day;
-    r.live ||= live.length > 0;
+    r.live ||= live.some((h) => h.source !== "statement");
+    if (a.source === "statement" && a.asOf && a.asOf > r.statementAsOf) r.statementAsOf = a.asOf;
     rows.set(key, r);
   }
   return [...rows.values()].sort((x, y) => y.total - x.total);
@@ -131,8 +143,11 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
   const day = holdings.reduce((s, h) => s + h.dayPnl, 0);
   const value = holdings.length ? equity + cash : syncedValue;
   const overall = equity - invested;
-  const dayBase = equity - day;
+  // Today's move is on live holdings only; statement holdings do not move.
+  const dayBase = holdings.filter((h) => h.source !== "statement").reduce((s, h) => s + h.current, 0) - day;
   const members = groupMembers(accounts, holdings);
+  const statementAccounts = accounts.filter((a) => a.source === "statement");
+  const statementDays = [...new Set(statementAccounts.map((a) => a.asOf ?? ""))].filter(Boolean).sort();
   const top = topHoldings(holdings, 6);
   const movers = [...watch].sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 6);
 
@@ -160,7 +175,11 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
             </span>
           </div>
           <p className="mt-4 text-xs text-white/60">
-            {holdings.length ? "Holdings at live Angel prices plus Angel cash." : "Listed equity plus Angel cash from the last sync."}
+            {statementAccounts.length
+              ? `${accounts.length - statementAccounts.length ? "Live Angel prices for accounts with an API login; " : ""}${statementAccounts.length} ${statementAccounts.length === 1 ? "account" : "accounts"} as on ${statementDays.map(shortDate).join(", ")} (Angel statement: holdings at Angel's closing rate plus ledger balance).`
+              : holdings.length
+                ? "Holdings at live Angel prices plus Angel cash."
+                : "Listed equity plus Angel cash from the last sync."}
           </p>
 
           <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-md">
@@ -197,7 +216,13 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
                     </span>
                     <span className="fw-num shrink-0 text-right">
                       <span className="block text-[15px] font-semibold text-ink">{formatCompactINR(m.total)}</span>
-                      {m.live ? <span className={`text-xs font-medium ${tone(m.day)}`}>{m.day > 0 ? "+" : ""}{formatCompactINR(m.day)}</span> : <span className="text-xs text-muted">last sync</span>}
+                      {m.live ? (
+                        <span className={`text-xs font-medium ${tone(m.day)}`}>{m.day > 0 ? "+" : ""}{formatCompactINR(m.day)}</span>
+                      ) : m.statementAsOf ? (
+                        <span className="block text-xs font-medium text-amber-600">as on {shortDate(m.statementAsOf)} (statement)</span>
+                      ) : (
+                        <span className="text-xs text-muted">last sync</span>
+                      )}
                     </span>
                   </Link>
                 </li>

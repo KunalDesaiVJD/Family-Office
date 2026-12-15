@@ -37,6 +37,8 @@ export interface ExplorerAccount {
   clientCode: string;
   cash: number;
   live: boolean;
+  /** Statement date when the account is valued from Angel's statement. */
+  statementAsOf?: string;
 }
 
 export interface ExplorerMember {
@@ -132,7 +134,13 @@ export async function getFamilyExplorer(): Promise<FamilyExplorerData> {
       status: m.status,
       accounts: accounts
         .filter((a) => a.memberId === m.id)
-        .map((a) => ({ id: a.id, clientCode: a.clientCode, cash: a.cashBalance, live: Boolean(a.lastSyncedAt) })),
+        .map((a) => ({
+          id: a.id,
+          clientCode: a.clientCode,
+          cash: a.cashBalance,
+          live: Boolean(a.lastSyncedAt) && a.valuationSource !== "statement",
+          statementAsOf: a.valuationSource === "statement" ? a.valuationAsOf : undefined,
+        })),
     })),
   };
 }
