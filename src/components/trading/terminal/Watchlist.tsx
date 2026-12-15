@@ -26,6 +26,8 @@ interface Props {
   onDeleteList: (id: string) => Promise<void>;
   /** Phone layout: bigger rows, tap to open; no hover-only buttons. */
   phone?: boolean;
+  /** Full-width panel: one table row per symbol with day range, volume and 52-week band. */
+  table?: boolean;
 }
 
 /** Market watch: named lists as tabs, search to add, live price and change per symbol, quick Buy / Sell. */
@@ -45,6 +47,7 @@ export function Watchlist({
   onRenameList,
   onDeleteList,
   phone = false,
+  table = false,
 }: Props) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
@@ -136,6 +139,8 @@ export function Watchlist({
               </button>
             )}
           </div>
+        ) : table ? (
+          <WatchTable items={items} onSelect={onSelect} onTrade={onTrade} onRemove={onRemove} />
         ) : (
           <ul className="divide-y divide-line">
             {items.map((w) =>
@@ -186,6 +191,90 @@ export function Watchlist({
         )}
       </div>
     </div>
+  );
+}
+
+const volume = (v: number) => (v > 0 ? v.toLocaleString("en-IN") : "-");
+
+/** Where the price sits between two bounds, as a 0-100 position for a small marker. */
+function bandPos(v: number | null, lo: number, hi: number): number | null {
+  if (v == null || !(hi > lo)) return null;
+  return Math.min(100, Math.max(0, ((v - lo) / (hi - lo)) * 100));
+}
+
+function Band({ v, lo, hi }: { v: number | null; lo: number; hi: number }) {
+  const p = bandPos(v, lo, hi);
+  if (p == null) return <span className="text-muted">-</span>;
+  return (
+    <div className="flex items-center gap-2 text-[11px] tabular-nums text-muted">
+      <span>{price(lo)}</span>
+      <span className="relative h-1 w-16 rounded-full bg-raised">
+        <span className="absolute -top-[3px] h-2.5 w-[3px] rounded bg-brand-blue" style={{ left: `calc(${p}% - 1px)` }} />
+      </span>
+      <span>{price(hi)}</span>
+    </div>
+  );
+}
+
+function WatchTable({
+  items,
+  onSelect,
+  onTrade,
+  onRemove,
+}: {
+  items: WatchItemView[];
+  onSelect: (item: WatchItemView) => void;
+  onTrade: (item: WatchItemView, side: "BUY" | "SELL") => void;
+  onRemove: (id: string) => Promise<void>;
+}) {
+  const th = "px-3 py-2.5 text-right font-medium";
+  return (
+    <table className="w-full min-w-[980px] text-[13px]">
+      <thead className="sticky top-0 z-10 bg-card text-[11.5px] uppercase tracking-wide text-muted shadow-[inset_0_-1px_0_var(--fw-line)]">
+        <tr>
+          <th className="px-4 py-2.5 text-left font-medium">Symbol</th>
+          <th className={th}>LTP</th>
+          <th className={th}>Change</th>
+          <th className={th}>Open</th>
+          <th className={th}>High</th>
+          <th className={th}>Low</th>
+          <th className={th}>Prev close</th>
+          <th className={th}>Volume</th>
+          <th className="px-3 py-2.5 text-left font-medium">Day range</th>
+          <th className="px-3 py-2.5 text-left font-medium">52-week range</th>
+          <th className="px-4 py-2.5 text-right font-medium">Trade</th>
+        </tr>
+      </thead>
+      <tbody className="divide-y divide-line">
+        {items.map((w) => (
+          <tr key={w.id} className="cursor-pointer hover:bg-raised" onClick={() => onSelect(w)}>
+            <td className="px-4 py-2.5">
+              <div className="font-semibold text-ink">{w.symbol}</div>
+              <div className="max-w-[220px] truncate text-[11px] text-muted">{w.exchange} · {w.name}</div>
+            </td>
+            <td className={`px-3 py-2.5 text-right font-semibold tabular-nums ${tone(w.change)}`}><FlashPrice value={w.ltp} /></td>
+            <td className={`px-3 py-2.5 text-right tabular-nums ${tone(w.change)}`}>
+              {signed(w.change)}
+              <div className="text-[11px]">{pct(w.changePct)}</div>
+            </td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-ink">{w.open ? price(w.open) : "-"}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-ink">{w.high ? price(w.high) : "-"}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-ink">{w.low ? price(w.low) : "-"}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-ink">{w.prevClose ? price(w.prevClose) : "-"}</td>
+            <td className="px-3 py-2.5 text-right tabular-nums text-ink">{volume(w.volume)}</td>
+            <td className="px-3 py-2.5"><Band v={w.ltp} lo={w.low} hi={w.high} /></td>
+            <td className="px-3 py-2.5"><Band v={w.ltp} lo={w.week52Low} hi={w.week52High} /></td>
+            <td className="px-4 py-2.5">
+              <div className="flex justify-end gap-1">
+                <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "BUY"); }} className="h-7 rounded-full bg-emerald-500 px-3 text-xs font-semibold text-white hover:bg-emerald-600 disabled:opacity-40">B</button>
+                <button type="button" disabled={!w.instrument} onClick={(e) => { e.stopPropagation(); onTrade(w, "SELL"); }} className="h-7 rounded-full bg-red-500 px-3 text-xs font-semibold text-white hover:bg-red-600 disabled:opacity-40">S</button>
+                <button type="button" aria-label={`Remove ${w.symbol}`} onClick={(e) => { e.stopPropagation(); void onRemove(w.id); }} className="h-7 rounded-full bg-card px-2 text-xs text-muted ring-1 ring-line hover:text-ink">✕</button>
+              </div>
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 

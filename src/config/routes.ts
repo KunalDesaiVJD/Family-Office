@@ -8,6 +8,7 @@ export const ROUTES = {
   family: "/family",
   brokerHub: "/broker-hub",
   brokerTrade: "/broker-hub/trade",
+  watchlist: "/broker-hub/watchlist",
   openingPositions: "/broker-hub/opening-positions",
   optionChain: "/broker-hub/option-chain",
   marketMovers: "/broker-hub/movers",

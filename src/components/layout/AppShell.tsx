@@ -66,12 +66,12 @@ export function AppShell({ children }: AppShellProps) {
         <Sidebar mobileOpen={mobileOpen} onClose={() => setMobileOpen(false)} />
 
         {rail && (
-          <aside aria-label="Watchlist" className="fixed bottom-0 left-64 top-0 z-20 hidden w-[300px] border-r border-line bg-card xl:block">
+          <aside aria-label="Watchlist" className="fixed bottom-3 left-[calc(16rem+12px)] top-3 z-20 hidden w-[300px] overflow-hidden rounded-xl3 bg-card shadow-card ring-1 ring-line xl:block">
             <WatchlistRail onHide={hide} />
           </aside>
         )}
 
-        <div className={rail ? "lg:pl-64 xl:pl-[calc(16rem+300px)]" : "lg:pl-64"}>
+        <div className={rail ? "lg:pl-64 xl:pl-[calc(16rem+324px)]" : "lg:pl-64"}>
           <Topbar onMenuClick={() => setMobileOpen(true)} onSearchClick={() => setSearchOpen(true)} />
           {railPage && hidden && (
             <button
