@@ -30,6 +30,7 @@ const AREA: Record<TallyCheckRow["area"], string> = {
   FUNDS: "Funds",
   HOLDING: "Holding",
   BALANCE: "Balance",
+  PNL: "P&L",
 };
 
 const KIND: Record<TallyPostingRow["kind"], string> = {
@@ -208,7 +209,8 @@ export default async function TallySyncPage({ searchParams }: { searchParams: Pr
   const open = postings.filter((p) => p.status === "pending" || p.status === "approved" || p.status === "failed");
   const history = postings.filter((p) => p.status === "posted" || p.status === "rejected");
   const diffs = checks.filter((c) => c.status === "difference");
-  const waiting = checks.filter((c) => c.status === "waiting");
+  const pnl = checks.filter((c) => c.area === "PNL");
+  const waiting = checks.filter((c) => c.status === "waiting" && c.area !== "PNL");
   const holdings = checks.filter((c) => c.area === "HOLDING");
   const holdingsMatched = holdings.filter((c) => c.status === "matched").length;
   const days = checks.filter((c) => c.area === "TRADE_DAY");
@@ -262,10 +264,24 @@ export default async function TallySyncPage({ searchParams }: { searchParams: Pr
         }
         padded={false}
       >
-        <DataTable columns={checkColumns} rows={showAll ? checks : [...diffs, ...waiting]} emptyMessage="Everything matches." />
+        <DataTable columns={checkColumns} rows={showAll ? checks.filter((c) => c.area !== "PNL") : [...diffs, ...waiting]} emptyMessage="Everything matches." />
       </Card>
 
-      <Card title="Holdings: Angel demat against Tally stock" description="Quantity per scrip from Angel's latest holdings and Tally's stock items." padded={false}>
+      {pnl.length ? (
+        <Card title={`Profit and loss for the year, as on ${pnl[0].checkDate ? formatDate(pnl[0].checkDate) : "the latest statement"}`} description="Realised gains from Angel's tax P&L statement, after brokerage and charges.">
+          <div className="grid gap-4 sm:grid-cols-3">
+            {pnl.map((p) => (
+              <div key={p.id}>
+                <div className="text-xs text-muted">{p.label}</div>
+                <div className="text-lg font-semibold tabular-nums text-ink">{formatINR(p.angelValue ?? 0)}</div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-xs text-muted">{pnl[0].reason}</p>
+        </Card>
+      ) : null}
+
+      <Card title="Holdings: Angel demat against Tally stock" description={`Quantity per scrip: Angel${holdings[0]?.checkDate ? ` as on ${formatDate(holdings[0].checkDate)}` : ""} against Tally's stock items today.`} padded={false}>
         <DataTable columns={checkColumns.filter((col) => col.key !== "checkDate" && col.key !== "area")} rows={holdings} emptyMessage="Holdings appear after the first run with Tally open." />
       </Card>
 

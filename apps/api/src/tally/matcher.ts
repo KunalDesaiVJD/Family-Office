@@ -3,7 +3,7 @@
 import { brokerEffect, ledgerKind, r2, resolveItem, type AngelLedgerRow, type CompanyLink, type CorporateAction, type TradeDay } from "./angelTallySync";
 import type { TallyVoucher } from "./tallyClient";
 
-export type CheckArea = "TRADE_DAY" | "CHARGE" | "FUNDS" | "HOLDING" | "BALANCE";
+export type CheckArea = "TRADE_DAY" | "CHARGE" | "FUNDS" | "HOLDING" | "BALANCE" | "PNL";
 export type CheckStatus = "MATCHED" | "DIFFERENCE" | "WAITING";
 
 export interface Check {
@@ -55,6 +55,8 @@ export function matchAll(input: MatchInput): Check[] {
   const waitingFor = (date: string) => !input.angelDataTo || date > input.angelDataTo;
 
   // Trade days.
+  const ledgerTrades = new Map<string, number>();
+  for (const e of input.ledger) if (/TRADES EXECUTED/i.test(e.description)) ledgerTrades.set(e.date, r2((ledgerTrades.get(e.date) ?? 0) + e.credit - e.debit));
   const angelDays = new Map(input.days.filter((d) => d.date >= input.from).map((d) => [d.date, d]));
   const tallyDays = new Map<string, number>();
   const tallyDayVch = new Map<string, string[]>();
@@ -69,7 +71,9 @@ export function matchAll(input: MatchInput): Check[] {
     let status: CheckStatus;
     let reason: string | null = null;
     if (a && t !== undefined) {
-      status = Math.abs(t - a.net) <= TOLERANCE ? "MATCHED" : "DIFFERENCE";
+      // Angel's ledger posts the day's bill; its trade report can differ by a rupee or two (OFS stamp duty and the like).
+      const billed = ledgerTrades.get(date);
+      status = Math.abs(t - a.net) <= TOLERANCE || (billed !== undefined && Math.abs(t - billed) <= TOLERANCE) ? "MATCHED" : "DIFFERENCE";
       if (status === "DIFFERENCE") reason = "The day's total in Tally differs from Angel. Check the stock lines of this journal.";
       else if (a.source === "SMARTAPI") reason = "Matched against live fills with estimated charges; rechecked when the contract note arrives.";
     } else if (a) {

@@ -307,9 +307,9 @@ export function planVouchers(input: PlanInput): { vouchers: PlannedVoucher[]; ne
 export function ledgerKind(description: string): VoucherKind | null {
   const d = description.toUpperCase();
   if (/BUYBACK|BUY BACK|TRADES EXECUTED|OPENING/.test(d)) return null;
-  if (/DP CHARGES|MAINTENANCE|AMC|DEMAT/.test(d)) return "CHARGES";
+  if (/DP CHARGES|MAINTENANCE|AMC|DEMAT|PLEDGE|STAMP DUTY CHARGES REVERSED|CHARGES REVERSED/.test(d)) return "CHARGES";
   if (/FUNDS ADDED|FUNDS RECEIVED|PAYIN|PAY IN/.test(d)) return "FUNDS_IN";
-  if (/WITHDRAW|PAYOUT|PAY OUT|FUNDS PAID/.test(d)) return "FUNDS_OUT";
+  if (/WITHDRAW|PAYOUT|PAY OUT|FUNDS PAID|QUARTERLY SETTLEMENT|MONTHLY SETTLEMENT|RUNNING ACCOUNT SETTLEMENT/.test(d)) return "FUNDS_OUT";
   return null;
 }
 

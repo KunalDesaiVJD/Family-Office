@@ -104,7 +104,8 @@ export class TallyClient {
    * only for single items.
    */
   async stockBalances(from: string, asOf: string, only?: string): Promise<{ name: string; quantity: number; value: number }[]> {
-    const fetch = only ? "NAME,CLOSINGBALANCE,CLOSINGVALUE" : "NAME,CLOSINGBALANCE";
+    // Never fetch CLOSINGVALUE: even for one item it makes Tally revalue all stock and freezes it.
+    const fetch = "NAME,CLOSINGBALANCE";
     const filter = only ? `<FILTERS>FwosOnly</FILTERS></COLLECTION><SYSTEM TYPE="Formulae" NAME="FwosOnly">$Name = "${xmlEscape(only)}"</SYSTEM>` : "</COLLECTION>";
     const xml = await this.post(
       `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosStock</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>${tallyDate(from)}</SVFROMDATE><SVTODATE>${tallyDate(asOf)}</SVTODATE><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosStock" ISMODIFY="No"><TYPE>StockItem</TYPE><FETCH>${fetch}</FETCH>${filter}</TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
