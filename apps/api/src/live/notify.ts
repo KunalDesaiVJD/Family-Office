@@ -13,7 +13,7 @@ import type { LiveTick } from "../../../../src/lib/market/smartStream";
  */
 export const LIVE_CHANNEL = "fwos_live";
 
-export const LIVE_TOPICS = ["resync", "quotes", "ticks", "orders", "trades", "holdings", "positions", "funds"] as const;
+export const LIVE_TOPICS = ["resync", "quotes", "ticks", "orders", "trades", "holdings", "positions", "funds", "alerts"] as const;
 export type LiveTopic = (typeof LIVE_TOPICS)[number];
 
 export interface LiveMessage {

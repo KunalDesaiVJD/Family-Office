@@ -1,9 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 
 import { addToWatchlist, loadChart, type ChartSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
 import { CandleChart } from "@/components/trading/terminal/CandleChart";
+import { ROUTES } from "@/config/routes";
 import { FlashPrice } from "@/components/trading/terminal/FlashPrice";
 import { MarketDepthPanel } from "@/components/trading/terminal/MarketDepthPanel";
 import { pct, signed, tone } from "@/components/trading/terminal/format";
@@ -118,6 +120,12 @@ export function StockMarketPanel({ instrument, base }: Props) {
           >
             {watch === "added" ? "On your watchlist" : "Add to watchlist"}
           </button>
+          <Link
+            href={`${ROUTES.alerts}?x=${encodeURIComponent(instrument.exchange)}&t=${encodeURIComponent(instrument.token)}`}
+            className="flex h-10 items-center rounded-full bg-raised px-4 text-sm font-medium text-ink transition hover:bg-slate-900/[0.06] dark:hover:bg-white/[0.08]"
+          >
+            Set alert
+          </Link>
           <button type="button" onClick={() => trade("BUY")} className="h-10 rounded-full bg-emerald-600 px-6 text-sm font-semibold text-white shadow-button transition hover:bg-emerald-700 active:scale-[0.97]">
             Buy
           </button>

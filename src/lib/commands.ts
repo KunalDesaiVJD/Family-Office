@@ -21,6 +21,7 @@ const brokerPages: PageCommand[] = [
   { label: "Option chain", href: ROUTES.optionChain, icon: "chart", keywords: "options calls puts f&o" },
   { label: "Market movers", href: ROUTES.marketMovers, icon: "chart", keywords: "gainers losers f&o oi" },
   { label: "GTT orders", href: ROUTES.gtt, icon: "workflow", keywords: "good till triggered stop loss target" },
+  { label: "Price alerts", href: ROUTES.alerts, icon: "bell", keywords: "alert notify target level", key: "a" },
   { label: "Baskets", href: ROUTES.baskets, icon: "workflow", keywords: "basket multi order" },
   { label: "Kill switch", href: ROUTES.killSwitch, icon: "shield", keywords: "halt stop trading" },
 ];
