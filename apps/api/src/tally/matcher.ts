@@ -22,6 +22,7 @@ export interface AngelHolding {
   symbol: string;
   isin: string | null;
   quantity: number;
+  name?: string;
 }
 
 export interface MatchInput {
@@ -169,7 +170,7 @@ export function matchAll(input: MatchInput): Check[] {
     const tallyQty = new Map(input.tallyStock.map((s) => [s.name, s.quantity]));
     const angelByItem = new Map<string, { qty: number; symbols: string[] }>();
     for (const h of input.holdings) {
-      const { item } = resolveItem(link, { symbol: h.symbol, isin: h.isin, scripName: h.symbol }, input.existingItems);
+      const { item } = resolveItem(link, { symbol: h.symbol, isin: h.isin, scripName: h.name ?? h.symbol }, input.existingItems, true);
       const m = angelByItem.get(item) ?? { qty: 0, symbols: [] };
       m.qty += h.quantity;
       m.symbols.push(h.symbol.replace(/-EQ$|-BE$/, ""));
