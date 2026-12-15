@@ -10,6 +10,7 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `data\documents\` | Files uploaded to the Document Vault, encrypted (AES-256-GCM, key derived from the 2FA key). Unreadable without the portal. Zipped nightly into `backups\` by `backup.ps1`. | the portal |
 | `secrets\` | Database password, 2FA key, Vercel link key, backup key, and the encrypted Angel vault (`angel-vault.json`, `angel-vault-master.key`). Administrators only. | `install.ps1`, `angel-vault.ps1` |
 | `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
+| `config\auto-update\` | Protected copy of `auto-update.ps1` (run every 30 min as SYSTEM), `installed-commit.txt` (commit of the running build) and `failed-commit.txt` (a commit whose update failed; not retried). | `update.ps1` only |
 | `backups\` | Encrypted nightly database backups (30 days kept) and Document Vault zips (7 days kept). | `backup.ps1` |
 | `logs\` | Portal, Angel engine and backup logs. | the scripts |
 | `temp\` | Scratch files while a script runs. Emptied when the work is over. | the scripts |

@@ -24,6 +24,10 @@ $script:PgService   = 'FamilyWealthOS-Postgres'
 $script:PortalTask  = 'Family Wealth OS Portal'
 $script:EngineTask  = 'Family Wealth OS Angel Engine'
 $script:BackupTask  = 'Family Wealth OS Backup'
+$script:AutoUpdateTask = 'Family Wealth OS Auto Update'
+$script:AutoUpdateDir  = Join-Path $ConfigDir 'auto-update'   # Administrators + SYSTEM write, Users read
+$script:InstalledFile  = Join-Path $AutoUpdateDir 'installed-commit.txt'
+$script:FailedFile     = Join-Path $AutoUpdateDir 'failed-commit.txt'
 $script:PortalPort  = 3000
 $script:DbName      = 'family_wealth_os'
 $script:DbUser      = 'fwos'
@@ -122,12 +126,39 @@ function Build-Portal {
 
 # Stop a task and its Node.js process (the task's child may outlive it).
 function Stop-NodeTask([string]$TaskName, [string]$CommandMatch) {
+    # A process that exits between the lookup and the stop is not an error
+    # (15 Dec: that race stopped an update before the portal restarted).
     Stop-ScheduledTask -TaskName $TaskName -ErrorAction SilentlyContinue
     Get-CimInstance Win32_Process -Filter "Name = 'node.exe'" |
         Where-Object { $_.CommandLine -like $CommandMatch -and $_.ExecutablePath -like "$NodeDir*" } |
-        ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+        ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 }
 function Stop-Portal { Stop-NodeTask $PortalTask '*server.js*' }
+
+# The commit the running build was made from (the auto-update compares it with GitHub).
+function Save-InstalledCommit {
+    New-Item -ItemType Directory -Force -Path $AutoUpdateDir | Out-Null
+    $head = (& git -C $AppDir rev-parse HEAD).Trim()
+    Set-Content -Path $InstalledFile -Value $head -Encoding ascii
+    if (Test-Path $FailedFile) { Remove-Item $FailedFile -Force }
+}
+
+# Unattended updates: every 30 minutes as SYSTEM (auto-update.ps1 skips market
+# hours and does nothing without a new commit). The script runs from a copy in
+# config\auto-update, which only Administrators and SYSTEM can change.
+function Register-AutoUpdateTask {
+    New-Item -ItemType Directory -Force -Path $AutoUpdateDir | Out-Null
+    & icacls $AutoUpdateDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+    $copy = Join-Path $AutoUpdateDir 'auto-update.ps1'
+    Copy-Item (Join-Path $PSScriptRoot 'auto-update.ps1') $copy -Force
+    $action   = New-ScheduledTaskAction -Execute (Get-PwshPath) -WorkingDirectory $AutoUpdateDir `
+        -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$copy`""
+    $trigger  = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 30)
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $AutoUpdateTask -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force `
+        -Description 'Every 30 min: installs new commits (update.ps1), restarting only the portal and Angel engine. Skips weekdays 08:45-16:00 IST. Never restarts Windows.' | Out-Null
+}
 function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 
 # The background tasks run as SYSTEM, which cannot use a per-user or Microsoft
