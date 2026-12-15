@@ -72,6 +72,10 @@ export async function startHarvest(picks: HarvestPick[], query: Record<string, s
       problems.push("A ticked holding is no longer in the books.");
       continue;
     }
+    if (!meta.canOrder) {
+      problems.push(`${meta.base}: this account is not connected to Angel on the office PC.`);
+      continue;
+    }
     if (blocked.has(p.positionKey)) {
       problems.push(`${meta.base}: ${blocked.get(p.positionKey)}`);
       continue;
@@ -225,4 +229,44 @@ export async function cancelBuyback(basketId: string): Promise<HarvestActionResu
   await appendAudit(db, { tenantId: tenant.id, actor: user.email, action: "BASKET_DELETED", entity: `Basket · ${b.name} · ${b.id}`, detail: "Tax harvesting buy-back dropped" });
   revalidatePath(PATH);
   return { ok: "Buy-back dropped. The sold shares will not be bought back." };
+}
+
+export interface ProfileInput {
+  taxpayerKey: string;
+  surcharge: number;
+  bfStLoss: number;
+  bfLtLoss: number;
+  otherSt: number;
+  otherLt: number;
+}
+
+/** Save one taxpayer's surcharge band, brought-forward losses and gains outside these accounts. */
+export async function saveHarvestProfile(input: ProfileInput): Promise<HarvestActionResult> {
+  const { user, tenant } = await requireSession();
+  const db = getDb();
+  const n = (v: number) => (Number.isFinite(v) ? Math.round(v * 100) / 100 : 0);
+  if (![0, 0.1, 0.15].includes(input.surcharge)) return { error: "Choose a surcharge band." };
+  if ([input.bfStLoss, input.bfLtLoss].some((v) => v < 0)) return { error: "Enter brought-forward losses as positive amounts." };
+  const data = {
+    surcharge: input.surcharge,
+    bfStLoss: new Prisma.Decimal(n(input.bfStLoss)),
+    bfLtLoss: new Prisma.Decimal(n(input.bfLtLoss)),
+    otherSt: new Prisma.Decimal(n(input.otherSt)),
+    otherLt: new Prisma.Decimal(n(input.otherLt)),
+    updatedById: user.id,
+  };
+  await db.harvestProfile.upsert({
+    where: { tenantId_taxpayerKey: { tenantId: tenant.id, taxpayerKey: input.taxpayerKey.slice(0, 64) } },
+    update: data,
+    create: { tenantId: tenant.id, taxpayerKey: input.taxpayerKey.slice(0, 64), ...data },
+  });
+  await appendAudit(db, {
+    tenantId: tenant.id,
+    actor: user.email,
+    action: "HARVEST_PROFILE_SAVED",
+    entity: `Harvest profile · ${input.taxpayerKey}`,
+    detail: `Surcharge ${input.surcharge * 100}%, b/f ST loss ${n(input.bfStLoss)}, b/f LT loss ${n(input.bfLtLoss)}, other ST ${n(input.otherSt)}, other LT ${n(input.otherLt)}`,
+  });
+  revalidatePath(PATH);
+  return { ok: "Saved. The plan has been worked out again." };
 }

@@ -129,10 +129,14 @@ export function capitalGainsTax(p: TaxPosition, rules: HarvestRules = HARVEST_RU
 // ---------------------------------------------------------------------------
 
 export interface HarvestLot {
-  buyDate: string;
+  /** Purchase date, or null when only Angel's long/short-term split is known. */
+  buyDate: string | null;
   quantity: number;
-  /** Cost per share including the lot's share of buy charges. */
+  /** Cost per share including the lot's share of buy charges (grandfathered where Angel applies it). */
   costPerShare: number;
+  /** Fixed term for undated lots (from Angel's statement). Dated lots are classified by date. */
+  term?: "ST" | "LT";
+  source?: "books" | "angel";
 }
 
 /** One stock in one demat account, with its open lots oldest first. */
@@ -147,6 +151,22 @@ export interface HarvestPosition {
   lots: HarvestLot[];
   /** Set when the position must not be sold (books differ from Angel, bought today, no price...). */
   blocked?: string;
+  /** Plan it, but orders cannot be sent from the portal (account not connected to Angel). */
+  noOrders?: string;
+  priceNote?: string;
+  /** Something the user should know, e.g. quantities adjusted to match Angel. */
+  warning?: string;
+}
+
+export interface TaxpayerAdjustments {
+  /** Short- and long-term losses brought forward from earlier years (positive numbers). */
+  bfStLoss: number;
+  bfLtLoss: number;
+  /** Net short- and long-term gains outside these accounts (other brokers, mutual funds). */
+  otherSt: number;
+  otherLt: number;
+  /** Surcharge rate for this taxpayer; overrides the screen setting. */
+  surcharge?: number;
 }
 
 export interface Taxpayer {
@@ -154,6 +174,18 @@ export interface Taxpayer {
   name: string;
   pan: string;
   realised: TaxPosition;
+  /** Where the realised figures come from, for display. */
+  realisedNote?: string;
+  adjust?: TaxpayerAdjustments;
+}
+
+/** Realised result plus other gains, less losses brought forward: the starting point for this year's tax. */
+export function startingPosition(t: Taxpayer): TaxPosition {
+  const a = t.adjust;
+  return {
+    st: t.realised.st + (a?.otherSt ?? 0) - (a?.bfStLoss ?? 0),
+    lt: t.realised.lt + (a?.otherLt ?? 0) - (a?.bfLtLoss ?? 0),
+  };
 }
 
 export interface LotView {
@@ -161,13 +193,14 @@ export interface LotView {
   taxpayer: string;
   account: string;
   symbol: string;
-  buyDate: string;
+  buyDate: string | null;
   quantity: number;
   costPerShare: number;
   price: number;
   gain: number;
   term: "ST" | "LT";
   longTermFrom: string | null;
+  source: "books" | "angel";
 }
 
 export type SuggestionKind = "BOOK_LOSS" | "USE_EXEMPTION";
@@ -193,6 +226,23 @@ export interface Suggestion {
   netBenefit: number;
   /** Rough money at risk if the price moves 1% before the buy-back. */
   gapRisk1pct: number;
+  /** Why the portal cannot send this order (plan only). */
+  noOrders?: string;
+}
+
+export type DeadlineKind = "WAIT_FOR_LONG_TERM" | "BOOK_LOSS_BEFORE_LONG_TERM";
+
+/** Lots whose term changes before the tax year ends: a reason to wait, or to act first. */
+export interface DeadlineItem {
+  taxpayer: string;
+  account: string;
+  symbol: string;
+  kind: DeadlineKind;
+  quantity: number;
+  gain: number;
+  longTermFrom: string;
+  /** Tax difference between selling now and after the date (estimate). */
+  taxDifference: number;
 }
 
 export interface TaxpayerPlan {
@@ -200,6 +250,10 @@ export interface TaxpayerPlan {
   name: string;
   pan: string;
   realised: TaxPosition;
+  realisedNote?: string;
+  adjust?: TaxpayerAdjustments;
+  start: TaxPosition;
+  surcharge: number;
   unrealised: { stGain: number; stLoss: number; ltGain: number; ltLoss: number };
   before: TaxOutcome;
   after: TaxOutcome;
@@ -217,6 +271,11 @@ export interface HarvestPlan {
   taxpayers: TaxpayerPlan[];
   lots: LotView[];
   blocked: { positionKey: string; taxpayer: string; account: string; symbol: string; reason: string }[];
+  deadlines: DeadlineItem[];
+  fyEnd: string;
+  warnings: { positionKey: string; taxpayer: string; account: string; symbol: string; note: string }[];
+  /** Every position as planned, for the what-if simulator. */
+  positions: HarvestPosition[];
   totals: { before: number; after: number; taxSaved: number; futureTaxAvoided: number; charges: number; netBenefit: number };
 }
 
@@ -235,10 +294,61 @@ interface Segment {
   lt: boolean;
 }
 
-function segments(p: HarvestPosition, asOf: string): Segment[] {
+export function lotIsLongTerm(l: HarvestLot, saleDate: string): boolean {
+  return l.buyDate ? isLongTerm(l.buyDate, saleDate) : l.term === "LT";
+}
+
+function segments(p: HarvestPosition, asOf: string, price = p.price): Segment[] {
   return p.lots
     .filter((l) => l.quantity > 0)
-    .map((l) => ({ qty: l.quantity, gainPerShare: p.price - l.costPerShare, lt: isLongTerm(l.buyDate, asOf) }));
+    .map((l) => ({ qty: l.quantity, gainPerShare: price - l.costPerShare, lt: lotIsLongTerm(l, asOf) }));
+}
+
+/** Last day of the Indian tax year containing a date. */
+export function taxYearEnd(date: string): string {
+  const [y, m] = date.slice(0, 10).split("-").map(Number);
+  return `${m >= 4 ? y + 1 : y}-03-31`;
+}
+
+export interface SaleSimulation {
+  quantity: number;
+  stGain: number;
+  ltGain: number;
+  before: TaxOutcome;
+  after: TaxOutcome;
+  taxChange: number;
+  charges: number;
+  proceeds: number;
+}
+
+/** What-if: tax effect of selling q shares (FIFO) of a position at a price on a date, from a starting position. */
+export function simulateSale(
+  start: TaxPosition,
+  p: HarvestPosition,
+  quantity: number,
+  price: number,
+  saleDate: string,
+  rules: HarvestRules = HARVEST_RULES_FY2026_27,
+  chargeRates: ChargeRates = ANGEL_DELIVERY_CHARGES,
+): SaleSimulation {
+  const held = p.lots.reduce((s, l) => s + l.quantity, 0);
+  const q = Math.max(0, Math.min(Math.floor(quantity), held));
+  const g = gainOf(segments(p, saleDate, price), q);
+  const before = capitalGainsTax(start, rules);
+  const after = capitalGainsTax({ st: start.st + g.st, lt: start.lt + g.lt }, rules);
+  const value = q * price;
+  const brokerage = value > 0 ? Math.max(chargeRates.brokerageMin, Math.min(chargeRates.brokerageMax, value * chargeRates.brokeragePct)) : 0;
+  const sellCharges = value > 0 ? brokerage + value * (chargeRates.sttPct + chargeRates.exchangePct + chargeRates.sebiPct) + chargeRates.dpPerSell + (brokerage + value * (chargeRates.exchangePct + chargeRates.sebiPct) + chargeRates.dpPerSell) * chargeRates.gstPct : 0;
+  return {
+    quantity: q,
+    stGain: round2(g.st),
+    ltGain: round2(g.lt),
+    before,
+    after,
+    taxChange: round2(after.tax - before.tax),
+    charges: round2(sellCharges),
+    proceeds: round2(value - sellCharges),
+  };
 }
 
 /** ST and LT gain from selling the first q shares (FIFO). */
@@ -327,10 +437,11 @@ export function planHarvest(
 
   const lots: LotView[] = [];
   const blocked: HarvestPlan["blocked"] = [];
+  const warnings: HarvestPlan["warnings"] = [];
   for (const p of positions) {
     for (const l of p.lots) {
       if (l.quantity <= 0) continue;
-      const lt = isLongTerm(l.buyDate, day);
+      const lt = lotIsLongTerm(l, day);
       lots.push({
         positionKey: p.key,
         taxpayer: p.taxpayer,
@@ -342,10 +453,12 @@ export function planHarvest(
         price: p.price,
         gain: round2(l.quantity * (p.price - l.costPerShare)),
         term: lt ? "LT" : "ST",
-        longTermFrom: lt ? null : longTermFrom(l.buyDate),
+        longTermFrom: lt || !l.buyDate ? null : longTermFrom(l.buyDate),
+        source: l.source ?? "books",
       });
     }
     if (p.blocked) blocked.push({ positionKey: p.key, taxpayer: p.taxpayer, account: p.account, symbol: p.symbol, reason: p.blocked });
+    if (p.warning || p.priceNote) warnings.push({ positionKey: p.key, taxpayer: p.taxpayer, account: p.account, symbol: p.symbol, note: [p.warning, p.priceNote].filter(Boolean).join(" ") });
   }
 
   const plans: TaxpayerPlan[] = taxpayers.map((tp) => {
@@ -355,21 +468,23 @@ export function planHarvest(
       if (l.term === "ST") l.gain >= 0 ? (unrealised.stGain += l.gain) : (unrealised.stLoss += l.gain);
       else l.gain >= 0 ? (unrealised.ltGain += l.gain) : (unrealised.ltLoss += l.gain);
     }
-    const before = capitalGainsTax(tp.realised, rules);
-    let pos: TaxPosition = { ...tp.realised };
+    const tpRules: HarvestRules = { ...rules, surcharge: tp.adjust?.surcharge ?? rules.surcharge };
+    const start = startingPosition(tp);
+    const before = capitalGainsTax(start, tpRules);
+    let pos: TaxPosition = { ...start };
     const suggestions: Suggestion[] = [];
     const used = new Set<string>();
     const sellable = mine.filter((p) => !p.blocked && p.price > 0);
 
     const run = (mode: SuggestionKind) => {
       for (let guard = 0; guard < sellable.length; guard++) {
-        const taxNow = capitalGainsTax(pos, rules).tax;
+        const taxNow = capitalGainsTax(pos, tpRules).tax;
         let best: { p: HarvestPosition; q: number; e: ReturnType<typeof evaluate> } | null = null;
         for (const p of sellable) {
           if (used.has(p.key)) continue;
           const segs = segments(p, day);
-          for (const q of candidateQuantities(segs, pos, rules)) {
-            const e = evaluate(segs, q, p.price, pos, taxNow, rules, charges, mode);
+          for (const q of candidateQuantities(segs, pos, tpRules)) {
+            const e = evaluate(segs, q, p.price, pos, taxNow, tpRules, charges, mode);
             if (mode === "BOOK_LOSS" && e.g.st + e.g.lt >= 0) continue;
             if (mode === "USE_EXEMPTION" && (e.futureTaxAvoided <= 0 || e.taxSaved < -0.5)) continue;
             if (!best || e.net > best.e.net + 1e-9 || (Math.abs(e.net - best.e.net) < 1e-9 && q < best.q)) best = { p, q, e };
@@ -397,19 +512,24 @@ export function planHarvest(
           charges: round2(e.cost),
           netBenefit: round2(e.net),
           gapRisk1pct: round2(q * p.price * 0.01),
+          noOrders: p.noOrders,
         });
       }
     };
     run("BOOK_LOSS");
     if (useExemption) run("USE_EXEMPTION");
 
-    const after = capitalGainsTax(pos, rules);
+    const after = capitalGainsTax(pos, tpRules);
     const sum = (k: "taxSaved" | "futureTaxAvoided" | "charges" | "netBenefit") => round2(suggestions.reduce((s, x) => s + x[k], 0));
     return {
       key: tp.key,
       name: tp.name,
       pan: tp.pan,
       realised: tp.realised,
+      realisedNote: tp.realisedNote,
+      adjust: tp.adjust,
+      start,
+      surcharge: tpRules.surcharge,
       unrealised: {
         stGain: round2(unrealised.stGain),
         stLoss: round2(unrealised.stLoss),
@@ -427,6 +547,22 @@ export function planHarvest(
     };
   });
 
+  // Term changes before 31 March: wait to sell a short-term gain, or book a short-term loss first.
+  const fyEnd = taxYearEnd(day);
+  const deadlines: DeadlineItem[] = [];
+  const byKey = new Map(plans.map((p) => [p.key, p]));
+  for (const l of lots) {
+    if (l.term !== "ST" || !l.longTermFrom || l.longTermFrom > fyEnd || l.price <= 0) continue;
+    const tp = byKey.get(l.taxpayer);
+    const k = (1 + (tp?.surcharge ?? rules.surcharge)) * (1 + rules.cess);
+    if (l.gain > 0) {
+      deadlines.push({ taxpayer: l.taxpayer, account: l.account, symbol: l.symbol, kind: "WAIT_FOR_LONG_TERM", quantity: l.quantity, gain: l.gain, longTermFrom: l.longTermFrom, taxDifference: round2(l.gain * (rules.stRate - rules.ltRate) * k) });
+    } else if (l.gain < 0) {
+      deadlines.push({ taxpayer: l.taxpayer, account: l.account, symbol: l.symbol, kind: "BOOK_LOSS_BEFORE_LONG_TERM", quantity: l.quantity, gain: l.gain, longTermFrom: l.longTermFrom, taxDifference: round2(-l.gain * (rules.stRate - rules.ltRate) * k) });
+    }
+  }
+  deadlines.sort((a, b) => a.longTermFrom.localeCompare(b.longTermFrom));
+
   const total = (f: (p: TaxpayerPlan) => number) => round2(plans.reduce((s, p) => s + f(p), 0));
   return {
     asOf: day,
@@ -434,6 +570,10 @@ export function planHarvest(
     taxpayers: plans,
     lots,
     blocked,
+    deadlines,
+    fyEnd,
+    warnings,
+    positions,
     totals: {
       before: total((p) => p.before.tax),
       after: total((p) => p.after.tax),

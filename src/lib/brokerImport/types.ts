@@ -139,6 +139,21 @@ export interface ParsedDividend {
   amount: number;
 }
 
+/** One open holding in Angel's tax P&L ("Open Holdings as of" + "Qty Breakup"). */
+export interface ParsedOpenHolding {
+  asOf: IsoDate;
+  isin?: string;
+  symbol: string;
+  quantity: number;
+  avgBuyPrice: number;
+  buyValue: number;
+  closingRate: number;
+  stUnrealised: number;
+  ltUnrealised: number;
+  ltQty: number;
+  stQty: number;
+}
+
 export interface ParsedTaxPnl {
   kind: "TAX_PNL";
   clientCode: string;
@@ -150,6 +165,8 @@ export interface ParsedTaxPnl {
   summary: Record<string, number>;
   realised: ParsedRealisedRow[];
   dividends: ParsedDividend[];
+  /** Holdings still open on the statement date, split long / short term by Angel (FIFO since 2010). */
+  openHoldings: ParsedOpenHolding[];
 }
 
 export type ParsedReport = ParsedLedger | ParsedTradeSummary | ParsedContractNote | ParsedTaxPnl;

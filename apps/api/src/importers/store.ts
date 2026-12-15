@@ -97,7 +97,10 @@ export class StatementStore {
 
   /** Import one parsed document. */
   async importDocument(doc: ReportDocument): Promise<{ outcome: ImportOutcome; rows: number; message?: string }> {
-    if (await this.isKnown(doc.hash)) return { outcome: "known", rows: 0 };
+    if (await this.isKnown(doc.hash)) {
+      if (doc.report?.kind === "TAX_PNL") await this.backfillOpenHoldings(doc.report).catch(() => undefined);
+      return { outcome: "known", rows: 0 };
+    }
     const report = doc.report;
     if (!report) {
       const tenantId = await this.defaultTenantId();
@@ -400,6 +403,7 @@ export class StatementStore {
           raw: x.raw,
         })),
       });
+      await tx.brokerOpenHolding.createMany({ data: this.openHoldingData(account, statement.id, r) });
       await tx.brokerDividend.createMany({
         data: r.dividends.map((d) => ({
           tenantId: account.tenantId,
@@ -415,6 +419,38 @@ export class StatementStore {
       });
     }, { timeout: 60_000 });
     return { outcome: "imported" as const, rows: r.realised.length + r.dividends.length };
+  }
+  private openHoldingData(account: { id: string; tenantId: string }, statementId: string, r: ParsedTaxPnl) {
+    return (r.openHoldings ?? []).filter((h) => h.asOf).map((h) => ({
+      tenantId: account.tenantId,
+      brokerAccountId: account.id,
+      statementId,
+      asOf: day(h.asOf),
+      isin: h.isin ?? null,
+      symbol: h.symbol.slice(0, 120),
+      quantity: D(h.quantity),
+      avgBuyPrice: D(h.avgBuyPrice),
+      buyValue: D(h.buyValue),
+      closingRate: D(h.closingRate),
+      stUnrealised: D(h.stUnrealised),
+      ltUnrealised: D(h.ltUnrealised),
+      ltQty: D(h.ltQty),
+      stQty: D(h.stQty),
+    }));
+  }
+
+  /** Statements imported before open holdings were read: add them from the same file once. */
+  private async backfillOpenHoldings(r: ParsedTaxPnl): Promise<void> {
+    if (!r.openHoldings?.length) return;
+    const account = await this.account(r.clientCode, r.clientName);
+    if (!account) return;
+    const statement = await this.db.brokerPnlStatement.findUnique({
+      where: { brokerAccountId_financialYear: { brokerAccountId: account.id, financialYear: r.financialYear } },
+      select: { id: true, periodTo: true, _count: { select: { openHoldings: true } } },
+    });
+    if (!statement || statement._count.openHoldings > 0) return;
+    if (statement.periodTo.toISOString().slice(0, 10) !== r.periodTo) return;
+    await this.db.brokerOpenHolding.createMany({ data: this.openHoldingData(account, statement.id, r) });
   }
 }
 

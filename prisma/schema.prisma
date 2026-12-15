@@ -435,6 +435,8 @@ model Tenant {
   brokerPnlStatements      BrokerPnlStatement[]
   brokerRealisedPnl        BrokerRealisedPnl[]
   brokerDividends          BrokerDividend[]
+  brokerOpenHoldings       BrokerOpenHolding[]
+  harvestProfiles          HarvestProfile[]
   watchlistItems           WatchlistItem[]
   watchlists               Watchlist[]
   chartLayouts             ChartLayout[]
@@ -601,6 +603,7 @@ model BrokerAccount {
   pnlStatements    BrokerPnlStatement[]
   realisedPnl      BrokerRealisedPnl[]
   dividends        BrokerDividend[]
+  openHoldings     BrokerOpenHolding[]
 
   @@index([tenantId])
   @@index([memberId])
@@ -1515,21 +1518,21 @@ enum BasketStatus {
 // A list of limit orders, across family accounts, sent together. Each leg
 // becomes an ordinary Order with its own checks, approvals and audit trail.
 model Basket {
-  id          String       @id @default(cuid())
-  tenantId    String
-  tenant      Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  name        String
-  status      BasketStatus @default(DRAFT)
-  createdById String
-  submittedAt DateTime?
+  id             String       @id @default(cuid())
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  name           String
+  status         BasketStatus @default(DRAFT)
+  createdById    String
+  submittedAt    DateTime?
   // Tax harvesting: "TAX_HARVEST_SELL" or "TAX_HARVEST_BUYBACK". A buy-back
   // basket points at its sell basket and may be sent only from notBefore on
   // (the next trading day), so the pair is never squared off as intraday.
   purpose        String?
   linkedBasketId String?
   notBefore      DateTime?
-  createdAt   DateTime     @default(now())
-  updatedAt   DateTime     @updatedAt
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
 
   legs BasketLeg[]
 
@@ -1751,8 +1754,9 @@ model BrokerPnlStatement {
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
-  realised  BrokerRealisedPnl[]
-  dividends BrokerDividend[]
+  realised     BrokerRealisedPnl[]
+  dividends    BrokerDividend[]
+  openHoldings BrokerOpenHolding[]
 
   @@unique([brokerAccountId, financialYear])
   @@index([tenantId])
@@ -1785,6 +1789,52 @@ model BrokerRealisedPnl {
 
   @@index([tenantId])
   @@index([statementId])
+}
+
+// Holdings still open on a tax P&L statement's date, with Angel's own long /
+// short-term split (depository FIFO since 2010, grandfathered cost included).
+// The tax harvesting planner starts from these and replays later trades.
+model BrokerOpenHolding {
+  id              String             @id @default(cuid())
+  tenantId        String
+  tenant          Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  brokerAccountId String
+  brokerAccount   BrokerAccount      @relation(fields: [brokerAccountId], references: [id], onDelete: Cascade)
+  statementId     String
+  statement       BrokerPnlStatement @relation(fields: [statementId], references: [id], onDelete: Cascade)
+  asOf            DateTime           @db.Date
+  isin            String?
+  symbol          String
+  quantity        Decimal            @db.Decimal(20, 4)
+  avgBuyPrice     Decimal            @default(0) @db.Decimal(18, 4)
+  buyValue        Decimal            @default(0) @db.Decimal(18, 2)
+  closingRate     Decimal            @default(0) @db.Decimal(18, 4)
+  stUnrealised    Decimal            @default(0) @db.Decimal(18, 2)
+  ltUnrealised    Decimal            @default(0) @db.Decimal(18, 2)
+  ltQty           Decimal            @default(0) @db.Decimal(20, 4)
+  stQty           Decimal            @default(0) @db.Decimal(20, 4)
+
+  @@index([tenantId])
+  @@index([statementId])
+}
+
+// Per-taxpayer inputs the books cannot know: surcharge band, losses brought
+// forward from earlier years, and gains outside these Angel accounts.
+model HarvestProfile {
+  id          String   @id @default(cuid())
+  tenantId    String
+  tenant      Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  taxpayerKey String
+  surcharge   Float    @default(0)
+  bfStLoss    Decimal  @default(0) @db.Decimal(18, 2)
+  bfLtLoss    Decimal  @default(0) @db.Decimal(18, 2)
+  otherSt     Decimal  @default(0) @db.Decimal(18, 2)
+  otherLt     Decimal  @default(0) @db.Decimal(18, 2)
+  updatedById String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([tenantId, taxpayerKey])
 }
 
 model BrokerDividend {

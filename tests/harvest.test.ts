@@ -98,3 +98,50 @@ describe("planHarvest", () => {
     expect(plan.taxpayers[0].suggestions).toHaveLength(0);
   });
 });
+
+import { openHoldingRows } from "@/lib/brokerImport/taxPnl";
+import { simulateSale, startingPosition, taxYearEnd } from "@/lib/tax/harvest";
+
+describe("Angel tax P&L open holdings", () => {
+  const sheet = {
+    name: "Equity+Bonds+SGB Trade Details",
+    rows: [
+      ["Delivery P&L"],
+      ["ISIN", "Scrip Name", "Qty", "Buy Date", "Sell Date", "Avg Buy Price", "Buy Value"],
+      ["INE1", "ABC", 10, "01/05/2026", "01/06/2026", 1, 10],
+      [],
+      ["Open Holdings as of 01/12/2026"],
+      ["ISIN", "Scrip Name", "Quantity", "Avg Buy Price", "Buy Value", "Charges and Statutory Levies", "STT", "Closing rate", "Turnover", "Short term Unrealised P&L", "Long term Unrealised P&L"],
+      ["INE002A01018", "RELIANCE", 450, 1200, 540000, 0, 0, 1500, 0, 3000, 120000],
+      [],
+      ["Qty Breakup"],
+      ["ISIN", "Scrip Name", "Total Qty", "DP Qty", "Pool Qty", "CUSPA Qty", "MTF Qty", "Pledge Qty", "Long term quantity", "Short term quantity"],
+      ["INE002A01018", "RELIANCE", 450, 450, 0, 0, 0, 0, 400, 50],
+    ],
+  };
+  it("reads quantity, closing rate and the long/short split", () => {
+    const [h] = openHoldingRows(sheet);
+    expect(h).toMatchObject({ asOf: "2026-12-01", isin: "INE002A01018", quantity: 450, closingRate: 1500, ltQty: 400, stQty: 50, ltUnrealised: 120000 });
+  });
+});
+
+describe("advanced planning", () => {
+  it("knows the tax year end", () => {
+    expect(taxYearEnd("2026-12-15")).toBe("2027-03-31");
+    expect(taxYearEnd("2027-02-01")).toBe("2027-03-31");
+  });
+  it("applies brought-forward losses and outside gains", () => {
+    const s = startingPosition({ key: "A", name: "A", pan: "", realised: { st: 100, lt: 50 }, adjust: { bfStLoss: 30, bfLtLoss: 10, otherSt: 5, otherLt: 0 } });
+    expect(s).toEqual({ st: 75, lt: 40 });
+  });
+  it("treats undated Angel lots by their stated term and simulates a later sale date", () => {
+    const p = pos("X", "A", 200, [["2026-06-01", 100, 100]]);
+    p.lots.unshift({ buyDate: null, term: "LT", quantity: 50, costPerShare: 50 });
+    const now = simulateSale({ st: 0, lt: 0 }, p, 150, 200, "2026-12-15", noCess);
+    expect(now.ltGain).toBe(7_500);
+    expect(now.stGain).toBe(10_000);
+    const later = simulateSale({ st: 0, lt: 0 }, p, 150, 200, "2027-06-02", noCess);
+    expect(later.stGain).toBe(0);
+    expect(later.ltGain).toBe(17_500);
+  });
+});
