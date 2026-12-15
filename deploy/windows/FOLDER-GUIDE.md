@@ -20,6 +20,11 @@ Every file for Family Wealth OS lives here, in these folders only.
 
 Nothing else should be saved in the top folder apart from this `README.md`.
 
+Updates install themselves: every merge to `feature/ui-shell` is picked up by
+the "Family Wealth OS Auto Update" task outside market hours (it skips
+weekdays 08:45-16:00 IST). It restarts only the portal and Angel engine tasks,
+never Windows.
+
 Statements keep Angel's own file names (for example
 `SMIR-K57677-combined-ledger-12052026_110529.pdf`): the importer reads the
 client code and period from inside each file, so any name works, and saving a
