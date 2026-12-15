@@ -78,7 +78,7 @@ export interface TallyPostingRow {
   postedAt: string;
 }
 
-export type TallyCheckArea = "TRADE_DAY" | "CHARGE" | "FUNDS" | "HOLDING" | "BALANCE";
+export type TallyCheckArea = "TRADE_DAY" | "CHARGE" | "FUNDS" | "HOLDING" | "BALANCE" | "PNL";
 export type TallyCheckStatus = "matched" | "difference" | "waiting";
 
 export interface TallyCheckRow {

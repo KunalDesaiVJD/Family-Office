@@ -171,15 +171,29 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
   const corporate: CorporateAction[] = (
     await db.corporateActionProposal.findMany({ where: { tenantId: company.tenantId, status: { in: ["APPROVED", "APPLIED"] }, exDate: { gte: fromDate } } })
   ).map((c) => ({ id: c.id, symbol: c.symbol, isin: c.isin, kind: c.kind, ratioFrom: c.ratioFrom, ratioTo: c.ratioTo, exDate: isoDay(c.exDate) }));
+  // Angel holdings: the live snapshot (members logged in to Angel's API) or the
+  // open holdings of Angel's latest tax P&L statement, whichever is newer.
   const lastSnap = await db.holdingSnapshot.findFirst({ where: { brokerAccountId: accountId }, orderBy: { asOf: "desc" } });
-  const holdings = lastSnap
-    ? (
-        await db.holdingSnapshot.findMany({
-          where: { brokerAccountId: accountId, asOf: { gte: new Date(lastSnap.asOf.getTime() - 60_000) } },
-          include: { instrument: { select: { symbol: true, isin: true } } },
-        })
-      ).map((h) => ({ symbol: h.instrument.symbol, isin: h.instrument.isin, quantity: num(h.quantity) }))
-    : [];
+  const statement = await db.brokerPnlStatement.findFirst({
+    where: { brokerAccountId: accountId },
+    orderBy: { periodTo: "desc" },
+    include: { openHoldings: true, realised: { select: { shortTerm: true, longTerm: true, netPnl: true } } },
+  });
+  const snapDay = lastSnap ? isoDay(new Date(lastSnap.asOf.getTime() + 330 * 60_000)) : null;
+  const statementDay = statement ? isoDay(statement.periodTo) : null;
+  const useStatement = statement && statement.openHoldings.length > 0 && (!snapDay || (statementDay ?? "") >= snapDay);
+  const holdings = useStatement
+    ? statement!.openHoldings.map((h) => ({ symbol: h.symbol, isin: h.isin, quantity: num(h.quantity) }))
+    : lastSnap
+      ? (
+          await db.holdingSnapshot.findMany({
+            where: { brokerAccountId: accountId, asOf: { gte: new Date(lastSnap.asOf.getTime() - 60_000) } },
+            include: { instrument: { select: { symbol: true, isin: true } } },
+          })
+        ).map((h) => ({ symbol: h.instrument.symbol, isin: h.instrument.isin, quantity: num(h.quantity) }))
+      : [];
+  const holdingsAsOf = useStatement ? statementDay : snapDay;
+  const cost = new Map((statement?.openHoldings ?? []).map((h) => [h.symbol.replace(/-EQ$|-BE$/, ""), { quantity: num(h.quantity), value: num(h.buyValue) }]));
   const ledgerFiles = await db.brokerImportFile.findMany({ where: { brokerAccountId: accountId, kind: { in: ["LEDGER", "TRADE_SUMMARY", "CONTRACT_NOTE"] }, status: "IMPORTED" }, select: { periodTo: true } });
   const angelDataTo = ledgerFiles.reduce<string | null>((m, f) => (f.periodTo && (!m || isoDay(f.periodTo) > m) ? isoDay(f.periodTo) : m), null);
 
@@ -193,15 +207,17 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
   // Live fills count once the day's trading is over (after 16:00 IST).
   const closedBefore = today.minutes >= 16 * 60 ? addDays(today.date, 1) : today.date;
   const days = tradeDays(trades, obligations, closedBefore);
-  // Quantity and cost of each bonus/split scrip the day before its ex-date.
+  // Bonus/split: quantity from Tally, cost from Angel's statement. (Asking Tally
+  // for a stock value makes it revalue every item and freezes it.)
   const stockOn = new Map<string, { quantity: number; value: number }>();
   for (const ca of corporate) {
     if (ca.exDate < postFrom) continue;
     const { item } = resolveItem(link, { symbol: ca.symbol, isin: ca.isin, scripName: ca.symbol }, existingItems);
-    const [row] = await tally.stockBalances(from, addDays(ca.exDate, -1), item);
-    if (row) stockOn.set(`${item}|${ca.exDate}`, row);
-  }
-  const { vouchers: planned, newItems } = planVouchers({
+    const qty = stock.find((s) => s.name === item)?.quantity ?? 0;
+    const angel = cost.get(ca.symbol.replace(/-EQ$|-BE$/, ""));
+    const value = angel && angel.quantity > 0 ? (angel.value / angel.quantity) * qty : 0;
+    if (qty > 0) stockOn.set(`${item}|${ca.exDate}`, { quantity: qty, value });
+  }  const { vouchers: planned, newItems } = planVouchers({
     link,
     postFrom,
     days,
@@ -305,7 +321,7 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
     angelDataTo,
     tally: after,
     holdings,
-    holdingsAsOf: lastSnap ? isoDay(new Date(lastSnap.asOf.getTime() + 330 * 60_000)) : null,
+    holdingsAsOf,
     tallyStock: stockNow,
     existingItems: stockNow.map((s) => s.name),
     corporateActions: corporate,
@@ -313,6 +329,15 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
     balance,
   });
 
+  // Angel's realised P&L for the year (after charges), shown beside the checks.
+  if (statement) {
+    const st = statement.realised.reduce((s, r) => s + num(r.shortTerm), 0);
+    const lt = statement.realised.reduce((s, r) => s + num(r.longTerm), 0);
+    const net = statement.realised.reduce((s, r) => s + num(r.netPnl), 0);
+    const why = "Angel's tax P&L statement for the year to this date. Tally's figure comes from its stock valuation, which is not read automatically because it freezes Tally.";
+    for (const [k, label, v] of [["ST", "Realised short-term gain", st], ["LT", "Realised long-term gain", lt], ["NET", "Realised P&L after charges", net]] as const)
+      checks.push({ area: "PNL", key: `${link.clientCode}:PNL:${k}`, date: statementDay, label, angelValue: r2(v), tallyValue: null, difference: null, status: "WAITING", reason: why });
+  }
   const asOf = new Date();
   await db.$transaction(
     async (tx) => {
