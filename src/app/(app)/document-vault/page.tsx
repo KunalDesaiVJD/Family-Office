@@ -80,10 +80,12 @@ const columns: DataTableColumn<VaultDocument>[] = [
   },
 ];
 
-export default async function DocumentVaultPage() {
+export default async function DocumentVaultPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
+  const { q } = await searchParams;
   const [vaultDocuments, TOTAL_DOCUMENTS] = await Promise.all([listVaultDocuments(), countVaultDocuments()]);
+  const needle = q?.trim().toLowerCase() ?? "";
 
-  const documents = [...vaultDocuments].sort((a, b) =>
+  const documents = [...vaultDocuments].filter((d) => !needle || d.name.toLowerCase().includes(needle) || d.owner.toLowerCase().includes(needle)).sort((a, b) =>
     b.uploadedAt.localeCompare(a.uploadedAt),
   );
 
@@ -133,12 +135,12 @@ export default async function DocumentVaultPage() {
           sublabel="Pending or expiring"
           tone="warning"
         />
-        <MetricCard label="Storage Used" value="2.4 GB" sublabel="of 50 GB" />
+        <MetricCard label="Storage used" value={`${(vaultDocuments.reduce((t, d) => t + d.sizeKb, 0) / 1024).toFixed(1)} MB`} sublabel="On the office PC" />
       </div>
 
       <Card
-        title="Recent Documents"
-        description="Latest uploads with category, owner and verification standing across the vault."
+        title={needle ? `Documents matching "${q}"` : "Recent Documents"}
+        description={needle ? `${documents.length} found` : "Latest uploads with category, owner and verification standing across the vault."}
         padded={false}
       >
         <DataTable columns={columns} rows={documents} emptyMessage="No documents uploaded yet." />

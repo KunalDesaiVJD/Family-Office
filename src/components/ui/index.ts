@@ -39,3 +39,4 @@ export { SegmentedControl } from "./SegmentedControl";
 export type { SegmentedControlProps, SegmentedOption } from "./SegmentedControl";
 
 export { PageSkeleton } from "./PageSkeleton";
+export { SidePanel } from "./SidePanel";
