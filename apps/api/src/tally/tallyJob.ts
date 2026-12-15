@@ -28,6 +28,8 @@ import {
   type CorporateAction,
   type PlannedVoucher,
 } from "./angelTallySync";
+import { latestHoldingReport } from "../importers/holdingReport";
+import { importDirs } from "../importers/watcher";
 import { matchAll } from "./matcher";
 import { TallyClient } from "./tallyClient";
 
@@ -182,7 +184,7 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
   const snapDay = lastSnap ? isoDay(new Date(lastSnap.asOf.getTime() + 330 * 60_000)) : null;
   const statementDay = statement ? isoDay(statement.periodTo) : null;
   const useStatement = statement && statement.openHoldings.length > 0 && (!snapDay || (statementDay ?? "") >= snapDay);
-  const holdings = useStatement
+  let holdings: { symbol: string; isin: string | null; quantity: number; name?: string }[] = useStatement
     ? statement!.openHoldings.map((h) => ({ symbol: h.symbol, isin: h.isin, quantity: num(h.quantity) }))
     : lastSnap
       ? (
@@ -192,7 +194,19 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
           })
         ).map((h) => ({ symbol: h.instrument.symbol, isin: h.instrument.isin, quantity: num(h.quantity) }))
       : [];
-  const holdingsAsOf = useStatement ? statementDay : snapDay;
+  let holdingsAsOf = useStatement ? statementDay : snapDay;
+  // Angel's DP holding report in the member's folder, when it is the newest source.
+  const report = await latestHoldingReport(importDirs(), account.clientCode);
+  if (report && (!holdingsAsOf || report.asOf >= holdingsAsOf)) {
+    const isins = report.rows.map((r) => r.isin);
+    const symbols = new Map(
+      (await db.instrument.findMany({ where: { isin: { in: isins } }, select: { isin: true, symbol: true } })).map((i) => [i.isin!, i.symbol.replace(/-EQ$|-BE$/, "")]),
+    );
+    holdings = report.rows
+      .filter((r) => r.quantity > 0)
+      .map((r) => ({ symbol: symbols.get(r.isin) ?? r.name.split(/[\s-]/)[0], isin: r.isin, quantity: r.quantity, name: r.name }));
+    holdingsAsOf = report.asOf;
+  }
   const cost = new Map((statement?.openHoldings ?? []).map((h) => [h.symbol.replace(/-EQ$|-BE$/, ""), { quantity: num(h.quantity), value: num(h.buyValue) }]));
   const ledgerFiles = await db.brokerImportFile.findMany({ where: { brokerAccountId: accountId, kind: { in: ["LEDGER", "TRADE_SUMMARY", "CONTRACT_NOTE"] }, status: "IMPORTED" }, select: { periodTo: true } });
   const angelDataTo = ledgerFiles.reduce<string | null>((m, f) => (f.periodTo && (!m || isoDay(f.periodTo) > m) ? isoDay(f.periodTo) : m), null);
