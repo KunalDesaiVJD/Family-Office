@@ -42,6 +42,8 @@ export interface WatchItemView extends QuoteView {
 
 export interface HoldingView {
   key: string;
+  brokerAccountId: string;
+  isin: string | null;
   account: string;
   symbol: string;
   exchange: string;
@@ -161,7 +163,7 @@ export async function getMarketData(tenantId: string, userId: string, watchlistI
   const holdings = latest.length
     ? await db.holdingSnapshot.findMany({
         where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf! })) },
-        include: { instrument: { select: { symbol: true, exchange: true } } },
+        include: { instrument: { select: { symbol: true, exchange: true, isin: true } } },
       })
     : [];
 
@@ -197,6 +199,8 @@ export async function getMarketData(tenantId: string, userId: string, watchlistI
     const inst = token ? instBy.get(quoteKey(exchange, token)) : undefined;
     return {
       key: `${h.brokerAccountId}:${h.instrumentId}`,
+      brokerAccountId: h.brokerAccountId,
+      isin: h.instrument.isin ?? null,
       account: label.get(h.brokerAccountId) ?? "",
       symbol: display(h.instrument.symbol),
       exchange,
