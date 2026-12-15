@@ -25,12 +25,15 @@ export interface CandleInterval {
   refreshMs: number;
 }
 
+// Lookbacks stay inside Angel's per-request caps (1m 30 days, 5m 100, 15m and
+// 30m 200, 1h 400, daily 2000). The weekly chart is built from daily candles.
 export const CANDLE_INTERVALS: readonly CandleInterval[] = [
-  { key: "ONE_MINUTE", label: "1m", lookbackDays: 3, refreshMs: 15_000 },
-  { key: "FIVE_MINUTE", label: "5m", lookbackDays: 10, refreshMs: 30_000 },
-  { key: "FIFTEEN_MINUTE", label: "15m", lookbackDays: 30, refreshMs: 60_000 },
-  { key: "ONE_HOUR", label: "1h", lookbackDays: 90, refreshMs: 120_000 },
-  { key: "ONE_DAY", label: "1D", lookbackDays: 730, refreshMs: 600_000 },
+  { key: "ONE_MINUTE", label: "1m", lookbackDays: 5, refreshMs: 15_000 },
+  { key: "FIVE_MINUTE", label: "5m", lookbackDays: 30, refreshMs: 30_000 },
+  { key: "FIFTEEN_MINUTE", label: "15m", lookbackDays: 90, refreshMs: 60_000 },
+  { key: "THIRTY_MINUTE", label: "30m", lookbackDays: 150, refreshMs: 90_000 },
+  { key: "ONE_HOUR", label: "1h", lookbackDays: 365, refreshMs: 120_000 },
+  { key: "ONE_DAY", label: "1D", lookbackDays: 1995, refreshMs: 600_000 },
 ];
 
 export const DEFAULT_INTERVAL = "FIVE_MINUTE";

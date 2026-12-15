@@ -437,6 +437,7 @@ model Tenant {
   brokerDividends          BrokerDividend[]
   watchlistItems           WatchlistItem[]
   watchlists               Watchlist[]
+  chartLayouts             ChartLayout[]
   priceAlerts              PriceAlert[]
   brokerApiProfiles        BrokerApiProfile[]
 
@@ -469,6 +470,7 @@ model User {
   watchlistItems   WatchlistItem[]
   watchlists       Watchlist[]
   priceAlerts      PriceAlert[]
+  chartLayouts     ChartLayout[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -1767,4 +1769,40 @@ model BrokerDividend {
 
   @@index([tenantId])
   @@index([statementId])
+}
+
+// One user's chart for one instrument: indicators and drawings, so the stock
+// window opens the way they left it on any device. token "*" holds defaults.
+model ChartLayout {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exchange  String
+  token     String
+  data      Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([userId, exchange, token])
+  @@index([tenantId])
+}
+
+// Trendlyne research for one stock (overview, technical, news, events), parsed
+// by the office PC. Market data, shared by every tenant like LiveQuote.
+// The portal marks a row requested when a stock window opens; the engine
+// refreshes requested rows that are older than their time-to-live.
+model StockResearch {
+  id          String    @id @default(cuid())
+  symbol      String
+  kind        String
+  data        Json?
+  error       String?
+  requestedAt DateTime  @default(now())
+  fetchedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([symbol, kind])
 }

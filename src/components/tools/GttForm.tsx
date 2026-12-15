@@ -9,7 +9,20 @@ import type { InstrumentOption } from "@/server/data/trading";
 import type { ToolAccount } from "@/server/data/tradingTools";
 import { InstrumentPicker, fieldCls, labelCls } from "./InstrumentPicker";
 
-function PriceInputs({ prefix, title, help }: { prefix: string; title: string; help: string }) {
+export interface GttPreset {
+  instrument: InstrumentOption;
+  side?: "BUY" | "SELL";
+  kind?: "SINGLE" | "OCO";
+  accountId?: string;
+  quantity?: number;
+  /** Trigger for a single GTT, or the target leg of an OCO. */
+  target?: number;
+  stop?: number;
+}
+
+const r2 = (v: number | undefined) => (v && Number.isFinite(v) ? v.toFixed(2) : undefined);
+
+function PriceInputs({ prefix, title, help, trigger }: { prefix: string; title: string; help: string; trigger?: number }) {
   return (
     <fieldset className="rounded-lg border border-line p-3">
       <legend className="px-1 text-xs font-semibold text-ink">{title}</legend>
@@ -17,29 +30,29 @@ function PriceInputs({ prefix, title, help }: { prefix: string; title: string; h
       <div className="grid grid-cols-2 gap-3">
         <div>
           <label className={labelCls} htmlFor={`${prefix}Trigger`}>Trigger price</label>
-          <input id={`${prefix}Trigger`} name={`${prefix ? `${prefix}Trigger` : "trigger"}`} className={fieldCls} inputMode="decimal" />
+          <input id={`${prefix}Trigger`} name={`${prefix ? `${prefix}Trigger` : "trigger"}`} defaultValue={r2(trigger)} className={fieldCls} inputMode="decimal" />
         </div>
         <div>
           <label className={labelCls} htmlFor={`${prefix}Limit`}>Limit price</label>
-          <input id={`${prefix}Limit`} name={`${prefix ? `${prefix}Limit` : "limit"}`} className={fieldCls} inputMode="decimal" />
+          <input id={`${prefix}Limit`} name={`${prefix ? `${prefix}Limit` : "limit"}`} defaultValue={r2(trigger)} className={fieldCls} inputMode="decimal" />
         </div>
       </div>
     </fieldset>
   );
 }
 
-export function GttForm({ accounts }: { accounts: ToolAccount[] }) {
+export function GttForm({ accounts, preset }: { accounts: ToolAccount[]; preset?: GttPreset }) {
   const [state, action, pending] = useActionState<GttState, FormData>(createGtt, {});
-  const [instrument, setInstrument] = useState<InstrumentOption | null>(null);
-  const [side, setSide] = useState<"BUY" | "SELL">("SELL");
-  const [kind, setKind] = useState<"SINGLE" | "OCO">("OCO");
+  const [instrument, setInstrument] = useState<InstrumentOption | null>(preset?.instrument ?? null);
+  const [side, setSide] = useState<"BUY" | "SELL">(preset?.side ?? "SELL");
+  const [kind, setKind] = useState<"SINGLE" | "OCO">(preset?.kind ?? "OCO");
 
   return (
     <form action={action} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label className={labelCls} htmlFor="gtt-account">Account</label>
-          <select id="gtt-account" name="account" className={fieldCls}>
+          <select id="gtt-account" name="account" defaultValue={preset?.accountId} className={fieldCls}>
             {accounts.map((a) => <option key={a.id} value={a.id}>{a.label}</option>)}
           </select>
         </div>
@@ -75,16 +88,16 @@ export function GttForm({ accounts }: { accounts: ToolAccount[] }) {
         </div>
         <div>
           <label className={labelCls} htmlFor="gtt-qty">Quantity</label>
-          <input id="gtt-qty" name="quantity" className={fieldCls} inputMode="numeric" />
+          <input id="gtt-qty" name="quantity" defaultValue={preset?.quantity || undefined} className={fieldCls} inputMode="numeric" />
         </div>
       </div>
 
       {kind === "SINGLE" ? (
-        <PriceInputs prefix="" title="Trigger" help="When the price touches the trigger, Angel places a limit order at the limit price." />
+        <PriceInputs prefix="" trigger={preset?.target ?? preset?.stop} title="Trigger" help="When the price touches the trigger, Angel places a limit order at the limit price." />
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
-          <PriceInputs prefix="target" title="Target" help={side === "SELL" ? "Above today's price: books the profit." : "Below today's price: buys back cheaper."} />
-          <PriceInputs prefix="stop" title="Stop-loss" help={side === "SELL" ? "Below today's price: limits the loss." : "Above today's price: limits the loss on a short."} />
+          <PriceInputs prefix="target" trigger={preset?.target} title="Target" help={side === "SELL" ? "Above today's price: books the profit." : "Below today's price: buys back cheaper."} />
+          <PriceInputs prefix="stop" trigger={preset?.stop} title="Stop-loss" help={side === "SELL" ? "Below today's price: limits the loss." : "Above today's price: limits the loss on a short."} />
         </div>
       )}
 

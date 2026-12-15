@@ -2,7 +2,7 @@
 
 import { INDEX_INSTRUMENTS } from "@/lib/market/marketData";
 import { getSession } from "@/server/auth/session";
-import { getChart, getMarketData, getQuote, type ChartData, type MarketData, type QuoteView } from "@/server/data/market";
+import { getChart, getMarketData, getQuote, getWatchlistData, type ChartData, type MarketData, type QuoteView, type WatchlistData } from "@/server/data/market";
 import { getTradingData, type TradingData } from "@/server/data/trading";
 import { getDb } from "@/server/db";
 
@@ -17,6 +17,13 @@ export async function loadTerminal(watchlistId?: string | null): Promise<Termina
   if (!session) return null;
   const [market, trading] = await Promise.all([getMarketData(session.tenant.id, session.user.id, watchlistId), getTradingData()]);
   return { ...market, trading, at: new Date().toISOString() };
+}
+
+/** The side panel's watchlist: tabs plus the live rows of one list. */
+export async function loadWatchRail(watchlistId?: string | null): Promise<WatchlistData | null> {
+  const session = await getSession();
+  if (!session) return null;
+  return getWatchlistData(session.tenant.id, session.user.id, watchlistId);
 }
 
 export interface ChartSnapshot extends Omit<ChartData, "candles"> {

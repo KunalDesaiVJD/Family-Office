@@ -79,7 +79,7 @@ export async function listHeldStocks(): Promise<HeldStock[]> {
 }
 
 /** The NSE (else BSE) cash-market line for a stock, for prices and orders. */
-async function cashInstrument(base: string): Promise<InstrumentOption | null> {
+export async function cashInstrument(base: string): Promise<InstrumentOption | null> {
   const rows = await getDb().brokerInstrument.findMany({
     where: { exchange: { in: ["NSE", "BSE"] }, OR: [{ symbol: `${base}-EQ` }, { symbol: base }, { name: base, instrumentType: "" }] },
     take: 10,
