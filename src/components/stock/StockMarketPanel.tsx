@@ -111,7 +111,7 @@ export function StockMarketPanel({ instrument, base }: Props) {
             type="button"
             disabled={watch === "added"}
             onClick={async () => {
-              const r = await addToWatchlist(instrument.exchange, instrument.token);
+              const r = await addToWatchlist(null, instrument.exchange, instrument.token);
               setWatch(r.error ?? "added");
             }}
             className="h-10 rounded-full bg-raised px-4 text-sm font-medium text-ink transition hover:bg-slate-900/[0.06] disabled:opacity-70 dark:hover:bg-white/[0.08]"

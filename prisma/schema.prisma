@@ -436,6 +436,7 @@ model Tenant {
   brokerRealisedPnl        BrokerRealisedPnl[]
   brokerDividends          BrokerDividend[]
   watchlistItems           WatchlistItem[]
+  watchlists               Watchlist[]
   brokerApiProfiles        BrokerApiProfile[]
 
   @@index([slug])
@@ -465,6 +466,7 @@ model User {
   sessions         UserSession[]
   permissionGrants PermissionGrant[]
   watchlistItems   WatchlistItem[]
+  watchlists       Watchlist[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -660,23 +662,43 @@ model BrokerApiProfile {
   @@index([tenantId])
 }
 
-// A user's market watch: the symbols they follow on the Trade screen.
-model WatchlistItem {
-  id        String   @id @default(cuid())
+// A user's named market watch on the Trade screen (up to 10 per user, like Angel's tabs).
+model Watchlist {
+  id        String          @id @default(cuid())
   tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tenant    Tenant          @relation(fields: [tenantId], references: [id], onDelete: Cascade)
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  exchange  String
-  token     String
-  symbol    String
+  user      User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   name      String
-  sortOrder Int      @default(0)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  sortOrder Int             @default(0)
+  items     WatchlistItem[]
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
 
-  @@unique([userId, exchange, token])
   @@index([tenantId])
+  @@index([userId])
+}
+
+// One symbol in a watchlist.
+model WatchlistItem {
+  id          String    @id @default(cuid())
+  tenantId    String
+  tenant      Tenant    @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  watchlistId String
+  watchlist   Watchlist @relation(fields: [watchlistId], references: [id], onDelete: Cascade)
+  exchange    String
+  token       String
+  symbol      String
+  name        String
+  sortOrder   Int       @default(0)
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@unique([watchlistId, exchange, token])
+  @@index([tenantId])
+  @@index([userId])
 }
 
 // Latest market quote per instrument, written by the office PC's Angel engine
