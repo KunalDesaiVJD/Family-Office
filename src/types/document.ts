@@ -25,4 +25,6 @@ export interface VaultDocument {
   sizeKb: number;
   uploadedAt: string;
   status: DocumentStatus;
+  /** A stored file can be opened from the vault. */
+  hasFile?: boolean;
 }
