@@ -88,3 +88,21 @@ object, so the numbers on screen and in the export are guaranteed to match.
 - Client codes are masked (e.g. `ANG****1234`).
 - Trading remains disabled — the Tax Centre is read-only.
 - No investment or tax advice is provided.
+
+## Tax harvesting (Tax Centre > Tax harvesting, `/tax-centre/harvesting`)
+
+Planner in `src/lib/tax/harvest.ts` (pure, tested in `tests/harvest.test.ts`); data in
+`src/server/data/harvest.ts`; orders in `src/app/(app)/tax-centre/harvesting/actions.ts`.
+
+- One taxpayer per PAN. Realised STCG/LTCG for the current tax year come from the FIFO
+  closed lots; open delivery lots are priced at the latest holdings LTP.
+- Rules (Income-tax Act, 2025, tax year 2026-27): STCG 20% (s.196), LTCG 12.5% above
+  Rs 1,25,000 (s.198), short-term loss sets off against both, long-term loss only against
+  long-term, exemption after set-off, 4% cess, surcharge chosen on screen (cap 15%).
+- Suggestions follow FIFO per demat (oldest shares go first). Pass 1 books losses while the
+  tax saved beats round-trip charges; pass 2 fills the unused LTCG exemption (cost step-up).
+- Positions are held back when our books differ from Angel's holdings, the account traded
+  that share today, there is no price, or a buy-back is pending.
+- "Sell today" sends a `TAX_HARVEST_SELL` basket through the normal order checks and saves a
+  `TAX_HARVEST_BUYBACK` draft basket (`notBefore` = 09:15 IST next weekday). The buy-back buys
+  the filled sell quantity at the latest LTP plus 0.2%, limit orders only.

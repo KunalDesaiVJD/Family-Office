@@ -47,6 +47,9 @@ export default async function TaxCentrePage({
         description="FIFO capital gains for every member and PAN: STCG and LTCG on equity, intraday as speculative, F&O as business income."
         actions={
           <>
+            <Button href={ROUTES.taxHarvesting} leftIcon={<Icon name="tax" size={16} />}>
+              Tax harvesting
+            </Button>
             <Button variant="outline" href={ROUTES.taxImports} leftIcon={<Icon name="download" size={16} />}>
               Import trades
             </Button>
