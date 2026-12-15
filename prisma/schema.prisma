@@ -440,6 +440,10 @@ model Tenant {
   chartLayouts             ChartLayout[]
   priceAlerts              PriceAlert[]
   brokerApiProfiles        BrokerApiProfile[]
+  tallyPostings            TallyPosting[]
+  tallyStockBalances       TallyStockBalance[]
+  tallyItemMaps            TallyItemMap[]
+  tallyChecks              TallyCheck[]
 
   @@index([slug])
 }
@@ -921,24 +925,48 @@ model InsurancePolicy {
 // ---------------------------------------------------------------------------
 
 model TallyCompany {
-  id             String       @id @default(cuid())
-  tenantId       String
-  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
-  entityId       String?
-  entity         LegalEntity? @relation(fields: [entityId], references: [id])
-  companyName    String
-  gstin          String?
-  financialYear  String
-  syncState      SyncState    @default(NEVER)
-  ledgerCount    Int          @default(0)
-  closingBalance Decimal      @default(0) @db.Decimal(18, 2)
-  lastSyncedAt   DateTime?
-  externalSource String?
-  externalId     String?
-  createdAt      DateTime     @default(now())
-  updatedAt      DateTime     @updatedAt
+  id                       String       @id @default(cuid())
+  tenantId                 String
+  tenant                   Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  entityId                 String?
+  entity                   LegalEntity? @relation(fields: [entityId], references: [id])
+  companyName              String
+  gstin                    String?
+  financialYear            String
+  syncState                SyncState    @default(NEVER)
+  ledgerCount              Int          @default(0)
+  closingBalance           Decimal      @default(0) @db.Decimal(18, 2)
+  lastSyncedAt             DateTime?
+  externalSource           String?
+  externalId               String?
+  // Angel -> Tally link: the broker account whose trades this company books,
+  // and the ledger names the vouchers use.
+  brokerAccountId          String?
+  brokerLedger             String       @default("Angel Broking Pvt Ltd")
+  investmentLedger         String       @default("Share Investments")
+  chargesLedger            String       @default("Demat Charges")
+  bankLedger               String?
+  stockUnit                String       @default("nos")
+  // Post vouchers without waiting for approval in the portal.
+  autoPost                 Boolean      @default(false)
+  // First date the sync may post; earlier days stay as booked.
+  postFrom                 DateTime?    @db.Date
+  tallyOnline              Boolean      @default(false)
+  // Tally's balance of brokerLedger (positive = Angel owes the client).
+  brokerBalance            Decimal      @default(0) @db.Decimal(18, 2)
+  // Angel's own ledger balance on angelBalanceDate (positive = with Angel).
+  angelBalance             Decimal?     @db.Decimal(18, 2)
+  angelBalanceDate         DateTime?    @db.Date
+  // Tally's balance of brokerLedger on angelBalanceDate.
+  brokerBalanceOnAngelDate Decimal?     @db.Decimal(18, 2)
+  createdAt                DateTime     @default(now())
+  updatedAt                DateTime     @updatedAt
 
   ledgerEntries LedgerEntry[]
+  postings      TallyPosting[]
+  stockBalances TallyStockBalance[]
+  itemMaps      TallyItemMap[]
+  checks        TallyCheck[]
 
   @@index([tenantId])
   @@index([entityId])
@@ -1805,4 +1833,117 @@ model StockResearch {
   updatedAt   DateTime  @updatedAt
 
   @@unique([symbol, kind])
+}
+
+enum TallyPostingKind {
+  TRADES
+  CHARGES
+  FUNDS_IN
+  FUNDS_OUT
+  BONUS
+  SPLIT
+}
+
+enum TallyPostingStatus {
+  PENDING
+  APPROVED
+  POSTED
+  IN_TALLY
+  FAILED
+  REJECTED
+}
+
+/// A voucher the sync means to post to Tally, one per key (company + day + kind).
+model TallyPosting {
+  id             String             @id @default(cuid())
+  tenantId       String
+  tenant         Tenant             @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tallyCompanyId String
+  tallyCompany   TallyCompany       @relation(fields: [tallyCompanyId], references: [id], onDelete: Cascade)
+  key            String
+  kind           TallyPostingKind
+  voucherDate    DateTime           @db.Date
+  voucherType    String
+  /// Effect on the broker ledger (positive = Dr broker).
+  amount         Decimal            @db.Decimal(18, 2)
+  /// Angel's own figure before rounding.
+  angelAmount    Decimal            @db.Decimal(18, 2)
+  /// Stock lines: [{ item, side, quantity, amount }].
+  lines          Json
+  source         String
+  estimated      Boolean            @default(false)
+  status         TallyPostingStatus @default(PENDING)
+  tallyVoucher   String?
+  error          String?
+  approvedById   String?
+  approvedAt     DateTime?
+  postedAt       DateTime?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([tallyCompanyId, key])
+  @@index([tenantId])
+  @@index([tallyCompanyId, status])
+}
+
+/// Closing quantity and value of each Tally stock item, refreshed every run.
+model TallyStockBalance {
+  id             String       @id @default(cuid())
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tallyCompanyId String
+  tallyCompany   TallyCompany @relation(fields: [tallyCompanyId], references: [id], onDelete: Cascade)
+  itemName       String
+  quantity       Decimal      @db.Decimal(20, 4)
+  value          Decimal      @db.Decimal(18, 2)
+  asOf           DateTime
+
+  @@unique([tallyCompanyId, itemName])
+  @@index([tenantId])
+}
+
+/// Angel symbol, BSE code or ISIN -> Tally stock item name.
+model TallyItemMap {
+  id             String       @id @default(cuid())
+  tenantId       String
+  tenant         Tenant       @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tallyCompanyId String
+  tallyCompany   TallyCompany @relation(fields: [tallyCompanyId], references: [id], onDelete: Cascade)
+  angelKey       String
+  itemName       String
+  createdAt      DateTime     @default(now())
+
+  @@unique([tallyCompanyId, angelKey])
+  @@index([tenantId])
+}
+
+enum TallyCheckStatus {
+  MATCHED
+  DIFFERENCE
+  WAITING
+}
+
+/// One comparison between Angel and Tally (a trade day, a charge, a holding,
+/// the broker balance), rebuilt on every run.
+model TallyCheck {
+  id             String           @id @default(cuid())
+  tenantId       String
+  tenant         Tenant           @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  tallyCompanyId String
+  tallyCompany   TallyCompany     @relation(fields: [tallyCompanyId], references: [id], onDelete: Cascade)
+  /// TRADE_DAY | CHARGE | FUNDS | HOLDING | BALANCE | CORPORATE_ACTION
+  area           String
+  key            String
+  checkDate      DateTime?        @db.Date
+  label          String
+  angelValue     Decimal?         @db.Decimal(20, 4)
+  tallyValue     Decimal?         @db.Decimal(20, 4)
+  difference     Decimal?         @db.Decimal(20, 4)
+  status         TallyCheckStatus
+  reason         String?
+  asOf           DateTime
+
+  @@unique([tallyCompanyId, key])
+  @@index([tenantId])
+  @@index([tallyCompanyId, status])
 }

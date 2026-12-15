@@ -10,7 +10,7 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `data\documents\` | Files uploaded to the Document Vault, encrypted (AES-256-GCM, key derived from the 2FA key). Unreadable without the portal. Zipped nightly into `backups\` by `backup.ps1`. | the portal |
 | `secrets\` | Database password, 2FA key, Vercel link key, backup key, and the encrypted Angel vault (`angel-vault.json`, `angel-vault-master.key`). Administrators only. | `install.ps1`, `angel-vault.ps1` |
 | `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
-| `config\fwos-tally-sync.json` | Angel to Tally sync settings: mode (`preview` or `post`), first date to post, and per member the Tally company, ledger names, source folders and the Angel symbol to Tally stock item map. | Claude / admin |
+| `config\fwos-tally-sync.json` | First-run link of each Tally company to its Angel account: ledger names, first date to post and the Angel symbol to Tally stock item map. Read once; after that the settings live in the portal (Tally Sync). | Claude / admin |
 | `config\auto-update\` | Protected copy of `auto-update.ps1` (run every 30 min as SYSTEM), `installed-commit.txt` (commit of the running build) and `failed-commit.txt` (a commit whose update failed; not retried). | `update.ps1` only |
 | `backups\` | Encrypted nightly database backups (30 days kept) and Document Vault zips (7 days kept). | `backup.ps1` |
 | `logs\` | Portal, Angel engine, backup and Tally sync logs. | the scripts |
@@ -45,6 +45,5 @@ dates written as `yyyymmdd` or `yyyymmdd-hhmm` (24-hour, India time):
 | Backup log | `fwos-backup-yyyymmdd-hhmm.log` | `fwos-backup-20261215-0100.log` |
 | Portal log | `fwos-portal-yyyymmdd.log` | `fwos-portal-20261215.log` |
 | Angel engine log | `fwos-engine-yyyymmdd.log` | `fwos-engine-20261215.log` |
-| Tally sync log | `fwos-tally-sync-yyyymmdd.log` (one JSON line per event) | `fwos-tally-sync-20261215.log` |
 | Tally reconciliation | `fwos-tally-recon-<client code>-yyyymmdd.csv` | `fwos-tally-recon-d45470-20261214.csv` |
 | Restore scratch | `fwos-restore-yyyymmdd-hhmm.dump` (in `temp\`, deleted after) | |
