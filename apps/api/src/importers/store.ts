@@ -11,6 +11,7 @@ import type {
   ParsedTrade,
   ParsedTradeSummary,
 } from "../../../../src/lib/brokerImport";
+import { LEDGER_REPORTER, planLedgerFunds } from "../../../../src/lib/funds/ledgerFunds";
 import type { ReportDocument } from "./reader";
 
 const D = (n: number | undefined | null) => new Prisma.Decimal(Number.isFinite(n ?? NaN) ? (n as number) : 0);
@@ -185,7 +186,75 @@ export class StatementStore {
         })),
       });
     }, { timeout: 60_000 });
+    await this.ledgerFunds(account);
     return { outcome: "imported" as const, rows: r.entries.length };
+  }
+
+  /**
+   * Pay-ins, payouts and quarterly settlements in the ledger go into the Funds
+   * Register by themselves: a reported entry Angel confirms is marked
+   * confirmed, and a movement nobody reported is added as confirmed.
+   */
+  async ledgerFunds(account: Account) {
+    const [entries, existing] = await Promise.all([
+      this.db.brokerLedgerEntry.findMany({
+        where: { brokerAccountId: account.id, book: "Combined" },
+        orderBy: [{ entryDate: "asc" }, { sequence: "asc" }],
+        select: { entryDate: true, description: true, debit: true, credit: true, isOpening: true },
+      }),
+      this.db.fundTransfer.findMany({ where: { tenantId: account.tenantId, brokerAccountId: account.id } }),
+    ]);
+    const plan = planLedgerFunds(
+      entries.map((e) => ({
+        date: e.entryDate.toISOString().slice(0, 10),
+        description: e.description,
+        debit: Number(e.debit),
+        credit: Number(e.credit),
+        isOpening: e.isOpening,
+      })),
+      existing.map((t) => ({
+        id: t.id,
+        direction: t.direction,
+        amount: Number(t.amount),
+        transferDate: t.transferDate.toISOString().slice(0, 10),
+        reference: t.reference,
+        note: t.note,
+      })),
+    );
+    if (!plan.confirm.length && !plan.create.length) return 0;
+    await this.db.$transaction([
+      ...plan.confirm.map((c) => {
+        const prev = existing.find((t) => t.id === c.id)?.note;
+        return this.db.fundTransfer.update({ where: { id: c.id }, data: { status: "CONFIRMED", note: prev ? `${prev} ${c.note}` : c.note } });
+      }),
+      ...(plan.create.length
+        ? [
+            this.db.fundTransfer.createMany({
+              data: plan.create.map((c) => ({
+                tenantId: account.tenantId,
+                brokerAccountId: account.id,
+                direction: c.direction,
+                amount: D(c.amount),
+                transferDate: day(c.transferDate),
+                mode: c.mode,
+                reference: c.reference,
+                reportedById: LEDGER_REPORTER,
+                status: "CONFIRMED" as const,
+                note: c.note,
+              })),
+            }),
+          ]
+        : []),
+    ]);
+    return plan.confirm.length + plan.create.length;
+  }
+
+  /** Bring the Funds Register up to date with every ledger already imported. */
+  async ledgerFundsAll(): Promise<number> {
+    const accounts = await this.db.brokerAccount.findMany({ where: { ledgerEntries: { some: {} } }, select: { id: true, tenantId: true } });
+    let changed = 0;
+    for (const a of accounts) changed += await this.ledgerFunds(a);
+    return changed;
   }
 
   private tradeRow(account: Account, t: ParsedTrade, source: "CONTRACT_NOTE" | "TRADE_SUMMARY", dedupeKey: string, importFileId: string) {

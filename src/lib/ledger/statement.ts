@@ -56,6 +56,8 @@ export function classifyLedgerEntry(description: string, debit: number, credit: 
   if (/dividend/.test(d)) return "DIVIDEND";
   if (/buy ?back|rights|ipo|offer for sale|ofs\b|bonus/.test(d)) return "CORPORATE";
   if (/charge|\bdp\b|\bamc\b|interest|\bgst\b|stamp|penalty|\bfees?\b|delayed payment|annual maintenance/.test(d)) return "CHARGES";
+  // Angel's quarterly (running account) settlement returns unused funds to the bank.
+  if (/running a\/?c|running account|quarterly settlement|\bras\b/.test(d)) return debit > 0 ? "PAYOUT" : credit > 0 ? "FUNDS_IN" : "OTHER";
   if (/trade|bill|settlement|\bstt\b|obligation|m2m|mark to market|premium/.test(d)) return "TRADES";
   if (/payout|withdraw|paid to (your )?bank|transferred to bank|refund to bank/.test(d)) return "PAYOUT";
   if (/fund|neft|rtgs|imps|upi|cheque|pay ?in|bank|received|deposit|razorpay|net ?banking/.test(d)) return credit > 0 ? "FUNDS_IN" : debit > 0 ? "PAYOUT" : "OTHER";

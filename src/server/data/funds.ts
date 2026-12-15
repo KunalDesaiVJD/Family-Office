@@ -4,6 +4,7 @@ import { getDb } from "../db";
 import { withTenant } from "../tenant";
 import { day, iso, lower, num } from "./mappers";
 import { netReportedTransfers } from "@/lib/funds/fundsCheck";
+import { LEDGER_REPORTER } from "@/lib/funds/ledgerFunds";
 import type { FundTransfer } from "@/types/funds";
 import { listBrokerAccounts } from "./brokers";
 
@@ -23,8 +24,8 @@ export function listFundTransfers(): Promise<FundTransfer[]> {
       amount: num(t.amount),
       transferDate: day(t.transferDate),
       mode: t.mode,
-      reference: t.reference,
-      reportedBy: userName.get(t.reportedById) ?? t.reportedById,
+      reference: t.reference?.startsWith("angel-ledger:") ? "Angel ledger" : t.reference,
+      reportedBy: t.reportedById === LEDGER_REPORTER ? "Angel ledger (automatic)" : (userName.get(t.reportedById) ?? t.reportedById),
       reportedAt: iso(t.createdAt),
       status: lower(t.status),
       note: t.note,

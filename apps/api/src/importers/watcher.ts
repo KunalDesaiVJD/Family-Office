@@ -21,6 +21,7 @@ export interface ScanSummary {
 
 export class ReportWatcher {
   private seen = new Map<string, string>();
+  private fundsSynced = false;
   private readonly store: StatementStore;
 
   constructor(
@@ -35,6 +36,15 @@ export class ReportWatcher {
   /** Import every new or changed file. Files still being written are left for the next scan. */
   async scan(): Promise<ScanSummary> {
     const summary: ScanSummary = { files: 0, imported: 0, known: 0, superseded: 0, failed: 0, messages: [] };
+    if (!this.fundsSynced) {
+      // Once per start: ledgers imported before automatic fund entries existed.
+      this.fundsSynced = true;
+      const changed = await this.store.ledgerFundsAll().catch((e) => {
+        log(`Funds Register from ledger failed: ${e instanceof Error ? e.message : e}`);
+        return 0;
+      });
+      if (changed) log(`Funds Register: ${changed} deposits, payouts or settlements recorded or confirmed from Angel's ledger`);
+    }
     const files = (await listSourceFiles(this.dirs)).filter((f) => this.seen.get(f.path) !== this.stamp(f));
     const fresh = files.filter((f) => Date.now() - f.mtimeMs > 20_000);
     if (fresh.length === 0) return summary;
