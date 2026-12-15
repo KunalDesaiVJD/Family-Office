@@ -390,7 +390,7 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
   );
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] 2xl:grid-cols-[260px_minmax(0,1fr)]">
       {/* The family list: always visible on desktop, a drop-down on the phone. */}
       <aside className="min-w-0">
         <div className="rounded-xl3 bg-card p-2 shadow-card lg:sticky lg:top-20">
@@ -493,7 +493,7 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
                 <tr className="border-y border-line text-xs text-muted">
                   <th className="w-10" />
                   <th className="px-2 py-3 text-left font-medium">Stock</th>
-                  <th className="px-2 py-3 text-right font-medium">Qty</th>
+                  <th className="hidden px-2 py-3 text-right font-medium 2xl:table-cell">Qty</th>
                   <th className="hidden px-2 py-3 text-right font-medium 2xl:table-cell">Avg / LTP</th>
                   <th className="px-2 py-3 text-right font-medium">Value</th>
                   <th className="px-2 py-3 text-right font-medium">P&amp;L</th>
@@ -526,10 +526,11 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
                             {g.base}
                           </Link>
                           <div className="text-xs text-muted">
+                            <span className="2xl:hidden">{formatNumber(g.qty)} shares · </span>
                             {scope.kind === "account" ? g.exchange : `${g.items.length} ${g.items.length === 1 ? "account" : "accounts"}`} · LTP {formatNumber(g.ltp, 2)}
                           </div>
                         </td>
-                        <td className="px-2 py-3 text-right text-ink">{formatNumber(g.qty)}</td>
+                        <td className="hidden px-2 py-3 text-right text-ink 2xl:table-cell">{formatNumber(g.qty)}</td>
                         <td className="hidden px-2 py-3 text-right 2xl:table-cell">
                           <div className="text-muted">{g.qty ? formatNumber(g.invested / g.qty, 2) : "–"}</div>
                           <div className="text-ink">{formatNumber(g.ltp, 2)}</div>

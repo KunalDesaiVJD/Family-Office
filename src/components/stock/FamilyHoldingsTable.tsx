@@ -131,8 +131,8 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
         ))}
       </div>
 
-      <div className="flex items-center justify-between gap-3 px-5 py-3">
-        <div className="inline-flex gap-0.5 rounded-full bg-slate-900/[0.045] p-0.5 dark:bg-white/[0.05]" role="tablist" aria-label="Group holdings">
+      <div className="flex items-center justify-between gap-3 px-4 py-3 sm:px-5">
+        <div className="inline-flex shrink-0 gap-0.5 rounded-full bg-slate-900/[0.045] p-0.5 dark:bg-white/[0.05]" role="tablist" aria-label="Group holdings">
           {(["stock", "member"] as const).map((v) => (
             <button
               key={v}
@@ -143,17 +143,17 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
                 setView(v);
                 setOpen(new Set());
               }}
-              className={`h-8 rounded-full px-3.5 text-[13px] font-semibold ${view === v ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+              className={`h-9 whitespace-nowrap rounded-full px-3.5 text-[13px] font-semibold ${view === v ? "bg-card text-ink shadow-sm" : "text-muted hover:text-ink"}`}
             >
               {v === "stock" ? "By stock" : "By member"}
             </button>
           ))}
         </div>
-        <span className="text-xs text-muted">{groups.length} {view === "stock" ? "stocks" : "accounts"} · Angel prices</span>
+        <span className="min-w-0 truncate text-right text-xs text-muted">{groups.length} {view === "stock" ? "stocks" : "accounts"}<span className="hidden sm:inline"> · Angel prices</span></span>
       </div>
 
       {/* Desktop table */}
-      <div className="hidden md:block">
+      <div className="hidden overflow-x-auto md:block">
         <table className="w-full text-sm">
           <thead>
             <tr className="border-y border-line text-xs text-muted">
@@ -252,11 +252,11 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
                 <span className="shrink-0 text-[15px] font-semibold tabular-nums text-ink">{formatINR(g.current)}</span>
               </div>
               <div className="mt-0.5 flex items-center justify-between gap-3 text-xs text-muted">
-                <span>
+                <span className="min-w-0 truncate">
                   {view === "stock" ? `${formatNumber(g.quantity)} shares · ` : ""}
                   {g.sub}
                 </span>
-                <span className={`tabular-nums ${tone(p)}`}>
+                <span className={`shrink-0 whitespace-nowrap tabular-nums ${tone(p)}`}>
                   {signed(p)} ({pct(pnlPct(g))})
                 </span>
               </div>

@@ -162,8 +162,9 @@ The current version has exactly these screens:
 - Dashboard
 - Family Members
 - Broker Hub
-- Funds Register (deposits into and withdrawals from Angel, checked against live funds)
-- Insurance Vault
+- Funds Register (deposits into and withdrawals from Angel, checked against live funds; its check and latest pay-ins/payouts also show on the Dashboard)
+- Watchlist (in the menu where Insurance Vault was; Insurance Vault is off the
+  menu since 15 Dec 2026 but its page and data stay)
 - Trade Import
 - Tax Centre
 - Reconciliation Centre

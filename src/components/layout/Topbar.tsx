@@ -48,16 +48,16 @@ export function Topbar({ onMenuClick, onSearchClick }: TopbarProps) {
   }, []);
 
   return (
-    <header className="fw-glass sticky top-0 z-30 flex h-[calc(4rem+env(safe-area-inset-top))] items-center gap-3 border-b border-line px-4 pt-[env(safe-area-inset-top)] sm:px-8 lg:px-12">
+    <header className="fw-glass sticky top-0 z-30 flex h-[calc(3.5rem+env(safe-area-inset-top))] items-center gap-2 sm:h-[calc(4rem+env(safe-area-inset-top))] sm:gap-3 border-b border-line px-4 pt-[env(safe-area-inset-top)] sm:px-8 lg:px-12">
       {/* Phones: app-style bar with the screen title in the middle */}
       <button
         onClick={onMenuClick}
-        className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-gradient-to-br from-brand-blue to-brand-green text-white shadow-sm lg:hidden"
+        className="flex h-11 w-11 items-center justify-center rounded-[12px] bg-gradient-to-br from-brand-blue to-brand-green text-white shadow-sm lg:hidden"
         aria-label="Open menu"
       >
         <Icon name="shield" size={18} />
       </button>
-      <p className={`pointer-events-none absolute inset-x-16 bottom-0 flex h-16 items-center justify-center truncate text-[17px] font-semibold tracking-[-0.01em] text-ink transition-opacity duration-300 sm:hidden ${
+      <p className={`pointer-events-none absolute inset-x-16 bottom-0 flex h-14 items-center justify-center truncate text-[17px] font-semibold tracking-[-0.01em] text-ink transition-opacity duration-300 sm:hidden ${
           scrolled ? "opacity-100" : "opacity-0"
         }`}>
         {title}
@@ -74,7 +74,7 @@ export function Topbar({ onMenuClick, onSearchClick }: TopbarProps) {
         <kbd className="hidden rounded border border-line bg-card px-1.5 py-0.5 font-mono text-[10px] text-muted md:inline">Ctrl K</kbd>
       </button>
 
-      <div className="flex flex-1 items-center justify-end gap-2 sm:flex-none sm:shrink-0">
+      <div className="flex flex-1 items-center justify-end gap-0.5 sm:gap-2 sm:flex-none sm:shrink-0">
         {/* Family (tenant) name. A switcher arrives when a login can see more than one family. */}
         <span className="hidden h-9 items-center gap-2 rounded-full bg-card px-2 pr-3 text-[13px] font-medium text-ink ring-1 ring-line md:flex xl:hidden 2xl:flex">
           <span className="flex h-6 w-6 items-center justify-center rounded-full bg-brand-navy text-[10px] font-semibold text-white">
@@ -88,13 +88,13 @@ export function Topbar({ onMenuClick, onSearchClick }: TopbarProps) {
           <MarketClock />
         </span>
 
-        <ThemeToggle />
+        <ThemeToggle className="max-sm:h-11 max-sm:w-11" />
 
         {/* Phones: search */}
         <button
           type="button"
           onClick={onSearchClick}
-          className="flex h-9 w-9 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:hidden"
+          className="flex h-11 w-11 items-center justify-center rounded-full text-muted transition-colors hover:bg-slate-900/[0.05] hover:text-ink sm:hidden"
           aria-label="Search"
         >
           <Icon name="search" size={18} />

@@ -79,7 +79,7 @@ export default async function LedgerPage({ searchParams }: { searchParams: Promi
       />
 
       {/* Account chips: each shows its closing balance; the chosen one is outlined. */}
-      <div className="-mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">
+      <div className="fw-strip -mx-4 flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:px-0 lg:grid-cols-4">
         {accounts.map((a) => {
           const has = a.books.length > 0;
           const bal = a.closing.Combined ?? a.closing[a.books[0]];

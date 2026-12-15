@@ -19,7 +19,7 @@ export function SectionNav({ title, items }: { title: string; items: SectionNavI
   return (
     <nav aria-label={title} className="lg:sticky lg:top-24 lg:self-start">
       <p className="mb-2 hidden px-3 text-xs font-medium uppercase tracking-wide text-muted lg:block">{title}</p>
-      <ul className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0">
+      <ul className="fw-strip -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:mx-0 lg:flex-col lg:gap-0.5 lg:overflow-visible lg:px-0">
         {items.map((it) => (
           <li key={it.href} className="shrink-0">
             <Link

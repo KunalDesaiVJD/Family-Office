@@ -1,13 +1,11 @@
 import type { Metadata } from "next";
 
 import { Badge, Button, Card, DataTable, PageHeader } from "@/components/ui";
-import { FundsBoard, type FundsBoardRow } from "@/components/funds/FundsBoard";
+import { FundsBoard } from "@/components/funds/FundsBoard";
 import { ROUTES } from "@/config/routes";
 import { deleteFundTransfer } from "./actions";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
-import { listBrokerAccounts } from "@/server/data/brokers";
-import { getFundsPositions, listFundTransfers } from "@/server/data/funds";
-import { checkFunds } from "@/lib/funds/fundsCheck";
+import { getFundsOverview } from "@/server/data/fundsBoard";
 import { formatDate, formatINR } from "@/lib/format";
 import type { FundTransfer, FundTransferStatus } from "@/types/funds";
 
@@ -60,19 +58,8 @@ const transferColumns = (accountName: (id: string) => string): DataTableColumn<F
 
 export default async function FundsRegisterPage({ searchParams }: { searchParams: Promise<{ a?: string; m?: string }> }) {
   const sp = await searchParams;
-  const [brokerAccounts, fundTransfers] = await Promise.all([listBrokerAccounts(), listFundTransfers()]);
-  const fundsPosition = await getFundsPositions(fundTransfers);
+  const { brokerAccounts, fundTransfers, rows, accounts, accountName } = await getFundsOverview();
   const angel = brokerAccounts.filter((a) => a.broker === "Angel One");
-  const names = new Map(brokerAccounts.map((a) => [a.id, `${a.ownerName} · ${a.clientCode}`]));
-  const accountName = (id: string): string => names.get(id) ?? id;
-
-  const rows: FundsBoardRow[] = fundsPosition.map((p) => {
-    // required = 0: the standing comparison, not a specific order.
-    const msg = checkFunds({ required: 0, recordedAvailable: p.recordedAvailable, brokerAvailable: p.brokerAvailable }).messages[0];
-    const state: FundsBoardRow["state"] =
-      msg.code === "unreported_deposit" ? "deposit" : msg.code === "unreported_withdrawal" ? "withdrawal" : msg.code === "broker_unavailable" ? "unknown" : msg.severity === "error" ? "short" : "ok";
-    return { id: p.brokerAccountId, label: accountName(p.brokerAccountId), books: p.recordedAvailable, angel: p.brokerAvailable, state, text: msg.text };
-  });
 
   const months = [...new Set(fundTransfers.map((t) => t.transferDate.slice(0, 7)))].sort().reverse();
   const history = fundTransfers.filter((t) => (!sp.a || t.brokerAccountId === sp.a) && (!sp.m || t.transferDate.startsWith(sp.m)));
@@ -98,7 +85,7 @@ export default async function FundsRegisterPage({ searchParams }: { searchParams
         actions={<Button variant="outline" href={ROUTES.ledger}>Angel ledger</Button>}
       />
 
-      <FundsBoard rows={rows} accounts={angel.map((a) => ({ id: a.id, label: `${a.ownerName} · ${a.clientCode}` }))} />
+      <FundsBoard rows={rows} accounts={accounts} />
 
       <Card title="Reported deposits and withdrawals" description="Click a date to open the Angel ledger for that day." padded={false}>
         {fundTransfers.length > 0 && (

@@ -23,7 +23,7 @@ export function SegmentedControl<K extends string>({
   ariaLabel,
 }: SegmentedControlProps<K>) {
   return (
-    <div className="max-w-full overflow-x-auto">
+    <div className="fw-strip max-w-full overflow-x-auto">
       <div
         role="tablist"
         aria-label={ariaLabel}

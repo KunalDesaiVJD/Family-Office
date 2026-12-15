@@ -147,7 +147,7 @@ export function Watchlist({
               phone ? (
                 <li key={w.id} className="flex items-center">
                   {editing && (
-                    <button type="button" aria-label={`Remove ${w.symbol}`} onClick={() => void onRemove(w.id)} className="ml-3 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-red-500 text-lg leading-none text-white">−</button>
+                    <button type="button" aria-label={`Remove ${w.symbol}`} onClick={() => void onRemove(w.id)} className="ml-3 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-red-500 text-lg leading-none text-white">−</button>
                   )}
                   <button type="button" onClick={() => !editing && onSelect(w)} className="flex min-w-0 flex-1 items-center justify-between gap-3 px-4 py-3.5 text-left active:bg-raised">
                     <div className="min-w-0">
@@ -295,7 +295,7 @@ function ListTabs({
 }) {
   return (
     <div className="mb-2 flex items-center gap-2">
-      <div role="tablist" aria-label="Watchlists" className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+      <div role="tablist" aria-label="Watchlists" className="fw-strip flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
         {lists.length === 0 && <span className="px-1 py-1 text-[13px] font-semibold text-ink">Watchlist</span>}
         {lists.map((l) => (
           <button
@@ -304,22 +304,24 @@ function ListTabs({
             role="tab"
             aria-selected={l.id === activeId}
             onClick={() => onSwitch(l.id)}
-            className={`shrink-0 rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors ${
+            title={`${l.name}: ${l.count} ${l.count === 1 ? "symbol" : "symbols"}`}
+            className={`flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium transition-colors ${
               l.id === activeId ? "bg-brand-blue/15 text-brand-blue" : "text-muted hover:bg-raised hover:text-ink"
             }`}
           >
             {l.name}
-            <span className="ml-1 text-[11px] opacity-70">{l.count}</span>
+            {/* Symbol count as a separate badge, so "Watchlist 1" with 2 symbols never reads as "Watchlist 1 2". */}
+            <span aria-hidden className={`min-w-[1.25rem] rounded-full px-1.5 py-px text-center text-[10.5px] font-semibold leading-4 ${l.id === activeId ? "bg-brand-blue text-white" : "bg-raised text-muted ring-1 ring-line"}`}>{l.count}</span>
           </button>
         ))}
         {lists.length < 10 && (
-          <button type="button" onClick={() => void onCreate()} aria-label="New watchlist" title="New watchlist" className="shrink-0 rounded-full px-2.5 py-1 text-[14px] leading-none text-muted hover:bg-raised hover:text-ink">
+          <button type="button" onClick={() => void onCreate()} aria-label="New watchlist" title="New watchlist" className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[18px] leading-none text-muted hover:bg-raised hover:text-ink">
             +
           </button>
         )}
       </div>
       {lists.length > 0 && (
-        <button type="button" onClick={onEdit} className="shrink-0 text-[12.5px] font-medium text-brand-blue">
+        <button type="button" onClick={onEdit} className="flex h-9 shrink-0 items-center px-2 text-[13px] font-medium text-brand-blue">
           {editing ? "Done" : "Edit"}
         </button>
       )}

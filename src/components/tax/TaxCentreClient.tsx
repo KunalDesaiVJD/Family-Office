@@ -301,7 +301,7 @@ export function TaxCentreClient({ tab, view, filters, batches, pendingReview }: 
         <MetricCard label="Charges" value={formatCompactINR(kpi.charges)} sublabel="Allocated to sold lots" icon={<Icon name="tax" size={18} />} />
       </div>
 
-      <nav className="-mx-1 flex gap-1 overflow-x-auto border-b border-line px-1" aria-label="Tax Centre sections">
+      <nav className="fw-strip -mx-1 flex gap-1 overflow-x-auto border-b border-line px-1" aria-label="Tax Centre sections">
         {TABS.map((t) => (
           <button
             key={t.key}
