@@ -3,7 +3,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { setLiveTrading } from "@/app/(app)/broker-hub/trade/actions";
-import { addHoldingsToWatchlist, addToWatchlist, loadChart, loadTerminal, removeFromWatchlist, type ChartSnapshot, type TerminalSnapshot } from "@/app/(app)/broker-hub/trade/marketActions";
+import {
+  addHoldingsToWatchlist,
+  addToWatchlist,
+  createWatchlist,
+  deleteWatchlist,
+  loadChart,
+  loadTerminal,
+  removeFromWatchlist,
+  renameWatchlist,
+  type ChartSnapshot,
+  type TerminalSnapshot,
+} from "@/app/(app)/broker-hub/trade/marketActions";
 import { OrderTicket, type TicketPreset } from "@/components/trading/OrderTicket";
 import { Icon } from "@/components/icons";
 import { Portal } from "@/components/ui/Portal";
@@ -125,6 +136,8 @@ function usePoll(fn: () => Promise<void>, ms: number, deps: unknown[]) {
   }, deps);
 }
 
+const ACTIVE_LIST_KEY = "fwos.watchlist.active";
+
 export function TradeTerminal({
   initial,
   userId,
@@ -181,10 +194,33 @@ export function TradeTerminal({
 
   // Holdings, orders and positions: a full reload every few seconds (and at
   // once when an order changes, via the live channel). Prices come from ticks.
+  // Which named watchlist is showing; remembered on this device.
+  const listRef = useRef<string | null>(initial.activeWatchlistId);
   const refresh = useCallback(async () => {
-    const next = await loadTerminal();
+    const next = await loadTerminal(listRef.current);
     if (next) setSnap(patchSnapshot(next, ticksRef.current));
   }, []);
+  const switchList = useCallback(
+    async (id: string | null) => {
+      listRef.current = id;
+      try {
+        if (id) localStorage.setItem(ACTIVE_LIST_KEY, id);
+      } catch {
+        // Private mode: the first list shows next time.
+      }
+      await refresh();
+    },
+    [refresh],
+  );
+  useEffect(() => {
+    let saved: string | null = null;
+    try {
+      saved = localStorage.getItem(ACTIVE_LIST_KEY);
+    } catch {
+      saved = null;
+    }
+    if (saved && saved !== listRef.current && initial.watchlists.some((l) => l.id === saved)) void switchList(saved);
+  }, [initial.watchlists, switchList]);
   usePoll(refresh, 4000, []);
   useLive(["orders", "trades", "holdings", "positions", "funds"], () => void refresh());
 
@@ -330,17 +366,37 @@ export function TradeTerminal({
       onSelect={pickWatch}
       onTrade={(w, side) => w.instrument && openTicket(w.instrument, side, w.ltp)}
       onAdd={async (o) => {
-        await addToWatchlist(o.exchange, o.token);
+        const r = await addToWatchlist(snap.activeWatchlistId, o.exchange, o.token);
+        if (r.watchlistId) listRef.current = r.watchlistId;
         setSelected(fromInstrument(o));
         await refresh();
+        return r.error;
       }}
       onRemove={async (id) => {
         await removeFromWatchlist(id);
         await refresh();
       }}
       onAddHoldings={async () => {
-        await addHoldingsToWatchlist();
+        const r = await addHoldingsToWatchlist(snap.activeWatchlistId);
+        if (r.watchlistId) listRef.current = r.watchlistId;
         await refresh();
+      }}
+      lists={snap.watchlists}
+      activeListId={snap.activeWatchlistId}
+      onSwitchList={(id) => void switchList(id)}
+      onCreateList={async (name) => {
+        const r = await createWatchlist(name);
+        if (r.id) await switchList(r.id);
+        return r.error;
+      }}
+      onRenameList={async (id, name) => {
+        const r = await renameWatchlist(id, name);
+        await refresh();
+        return r.error;
+      }}
+      onDeleteList={async (id) => {
+        await deleteWatchlist(id);
+        await switchList(snap.watchlists.find((l) => l.id !== id)?.id ?? null);
       }}
     />
   );

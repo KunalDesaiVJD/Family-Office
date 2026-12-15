@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Home" };
  */
 export default async function DashboardPage() {
   const { user, tenant } = await requireSession();
-  const emptyMarket: MarketData = { indices: [], watchlist: [], holdings: [], positions: [], quotesUpdatedAt: null };
+  const emptyMarket: MarketData = { indices: [], watchlists: [], activeWatchlistId: null, watchlist: [], holdings: [], positions: [], quotesUpdatedAt: null };
   const [d, { ledger }, attention, market] = await Promise.all([
     getDashboardData(),
     getPortfolioData(),

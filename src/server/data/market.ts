@@ -71,8 +71,17 @@ export interface PositionView {
   instrument: InstrumentOption | null;
 }
 
+export interface WatchlistTab {
+  id: string;
+  name: string;
+  count: number;
+}
+
 export interface MarketData {
   indices: QuoteView[];
+  /** The user's named watchlists (tabs), and which one `watchlist` holds. */
+  watchlists: WatchlistTab[];
+  activeWatchlistId: string | null;
   watchlist: WatchItemView[];
   holdings: HoldingView[];
   positions: PositionView[];
@@ -128,10 +137,20 @@ function quoteView(base: { exchange: string; token: string; symbol: string; name
 }
 
 /** Everything the Trade screen shows live, for one user: indices, their watchlist, and the family's holdings and positions. */
-export async function getMarketData(tenantId: string, userId: string): Promise<MarketData> {
+export async function getMarketData(tenantId: string, userId: string, watchlistId?: string | null): Promise<MarketData> {
   const db = getDb();
+  const lists = userId
+    ? await db.watchlist.findMany({
+        where: { tenantId, userId },
+        orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+        select: { id: true, name: true, _count: { select: { items: true } } },
+      })
+    : [];
+  const active = lists.find((l) => l.id === watchlistId) ?? lists[0] ?? null;
   const [watch, accounts, positions] = await Promise.all([
-    db.watchlistItem.findMany({ where: { tenantId, userId }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] }),
+    active
+      ? db.watchlistItem.findMany({ where: { tenantId, watchlistId: active.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] })
+      : Promise.resolve([]),
     db.brokerAccount.findMany({ where: { tenantId }, select: { id: true, clientCode: true, ownerName: true, member: { select: { name: true } } } }),
     db.positionSnapshot.findMany({ where: { tenantId } }),
   ]);
@@ -218,6 +237,8 @@ export async function getMarketData(tenantId: string, userId: string): Promise<M
   const newest = [...quoteBy.values()].reduce<Date | null>((m, q) => (!m || q.updatedAt > m ? q.updatedAt : m), null);
   return {
     indices: INDEX_INSTRUMENTS.map((i) => quoteView(i, quoteBy.get(quoteKey(i.exchange, i.token)))),
+    watchlists: lists.map((l) => ({ id: l.id, name: l.name, count: l._count.items })),
+    activeWatchlistId: active?.id ?? null,
     watchlist: watch.map((w) => {
       const inst = instBy.get(quoteKey(w.exchange, w.token));
       return { ...quoteView(w, quoteBy.get(quoteKey(w.exchange, w.token))), id: w.id, instrument: inst ? toInstrumentOption(inst) : null };

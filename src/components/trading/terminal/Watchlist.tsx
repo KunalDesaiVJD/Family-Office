@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { findInstruments } from "@/app/(app)/broker-hub/trade/actions";
-import type { WatchItemView } from "@/server/data/market";
+import type { WatchItemView, WatchlistTab } from "@/server/data/market";
 import type { InstrumentOption } from "@/server/data/trading";
 import { pct, price, signed, tone } from "./format";
 import { FlashPrice } from "./FlashPrice";
@@ -14,18 +14,43 @@ interface Props {
   hasHoldings: boolean;
   onSelect: (item: WatchItemView) => void;
   onTrade: (item: WatchItemView, side: "BUY" | "SELL") => void;
-  onAdd: (option: InstrumentOption) => Promise<void>;
+  /** Resolves to an error message when the symbol could not be added. */
+  onAdd: (option: InstrumentOption) => Promise<string | undefined>;
   onRemove: (id: string) => Promise<void>;
   onAddHoldings: () => Promise<void>;
+  lists: WatchlistTab[];
+  activeListId: string | null;
+  onSwitchList: (id: string) => void;
+  onCreateList: (name: string) => Promise<string | undefined>;
+  onRenameList: (id: string, name: string) => Promise<string | undefined>;
+  onDeleteList: (id: string) => Promise<void>;
   /** Phone layout: bigger rows, tap to open; no hover-only buttons. */
   phone?: boolean;
 }
 
-/** Market watch: search to add, live price and change per symbol, quick Buy / Sell. */
-export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, onAdd, onRemove, onAddHoldings, phone = false }: Props) {
+/** Market watch: named lists as tabs, search to add, live price and change per symbol, quick Buy / Sell. */
+export function Watchlist({
+  items,
+  selectedKey,
+  hasHoldings,
+  onSelect,
+  onTrade,
+  onAdd,
+  onRemove,
+  onAddHoldings,
+  lists,
+  activeListId,
+  onSwitchList,
+  onCreateList,
+  onRenameList,
+  onDeleteList,
+  phone = false,
+}: Props) {
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(false);
   const [options, setOptions] = useState<InstrumentOption[]>([]);
+  const [error, setError] = useState("");
+  const active = lists.find((l) => l.id === activeListId) ?? null;
   const seq = useRef(0);
 
   useEffect(() => {
@@ -40,14 +65,32 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
   return (
     <div className="flex h-full flex-col">
       <div className="relative border-b border-line p-3">
-        <div className="mb-2 flex items-center justify-between px-1">
-          <span className="text-[13px] font-semibold text-ink">Watchlist</span>
-          {phone && items.length > 0 ? (
-            <button type="button" onClick={() => setEditing((e) => !e)} className="text-[13px] font-medium text-brand-blue">{editing ? "Done" : "Edit"}</button>
-          ) : (
-            <span className="text-[11px] text-muted">{items.length} symbols</span>
-          )}
-        </div>
+        <ListTabs
+          lists={lists}
+          activeId={active?.id ?? null}
+          editing={editing}
+          onEdit={() => setEditing((e) => !e)}
+          onSwitch={(id) => {
+            setEditing(false);
+            setError("");
+            onSwitchList(id);
+          }}
+          onCreate={async () => {
+            setError((await onCreateList(`Watchlist ${lists.length + 1}`)) ?? "");
+            setEditing(true);
+          }}
+        />
+        {editing && active && (
+          <ListEditor
+            key={active.id}
+            list={active}
+            onRename={async (name) => setError((await onRenameList(active.id, name)) ?? "")}
+            onDelete={async () => {
+              setEditing(false);
+              await onDeleteList(active.id);
+            }}
+          />
+        )}
         <input
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -67,7 +110,7 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
                   onClick={async () => {
                     setQuery("");
                     setOptions([]);
-                    await onAdd(o);
+                    setError((await onAdd(o)) ?? "");
                   }}
                 >
                   <span className="truncate font-medium text-ink">{o.symbol}</span>
@@ -80,12 +123,13 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
             ))}
           </ul>
         )}
+        {error && <p role="alert" className="mt-2 px-1 text-xs text-down">{error}</p>}
       </div>
 
       <div className={phone ? "" : "min-h-0 flex-1 overflow-auto"}>
         {items.length === 0 ? (
           <div className="space-y-3 p-6 text-center text-sm text-muted">
-            <p>Your watchlist is empty. Search above to add symbols.</p>
+            <p>{active ? `${active.name} is empty.` : "Your watchlist is empty."} Search above to add symbols.</p>
             {hasHoldings && (
               <button type="button" onClick={() => void onAddHoldings()} className="font-medium text-brand-blue hover:underline">
                 Add all my holdings
@@ -141,6 +185,82 @@ export function Watchlist({ items, selectedKey, hasHoldings, onSelect, onTrade, 
           </ul>
         )}
       </div>
+    </div>
+  );
+}
+
+function ListTabs({
+  lists,
+  activeId,
+  editing,
+  onEdit,
+  onSwitch,
+  onCreate,
+}: {
+  lists: WatchlistTab[];
+  activeId: string | null;
+  editing: boolean;
+  onEdit: () => void;
+  onSwitch: (id: string) => void;
+  onCreate: () => Promise<void>;
+}) {
+  return (
+    <div className="mb-2 flex items-center gap-2">
+      <div role="tablist" aria-label="Watchlists" className="flex min-w-0 flex-1 gap-1 overflow-x-auto [scrollbar-width:none]">
+        {lists.length === 0 && <span className="px-1 py-1 text-[13px] font-semibold text-ink">Watchlist</span>}
+        {lists.map((l) => (
+          <button
+            key={l.id}
+            type="button"
+            role="tab"
+            aria-selected={l.id === activeId}
+            onClick={() => onSwitch(l.id)}
+            className={`shrink-0 rounded-full px-3 py-1 text-[12.5px] font-medium transition-colors ${
+              l.id === activeId ? "bg-brand-blue/15 text-brand-blue" : "text-muted hover:bg-raised hover:text-ink"
+            }`}
+          >
+            {l.name}
+            <span className="ml-1 text-[11px] opacity-70">{l.count}</span>
+          </button>
+        ))}
+        {lists.length < 10 && (
+          <button type="button" onClick={() => void onCreate()} aria-label="New watchlist" title="New watchlist" className="shrink-0 rounded-full px-2.5 py-1 text-[14px] leading-none text-muted hover:bg-raised hover:text-ink">
+            +
+          </button>
+        )}
+      </div>
+      {lists.length > 0 && (
+        <button type="button" onClick={onEdit} className="shrink-0 text-[12.5px] font-medium text-brand-blue">
+          {editing ? "Done" : "Edit"}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Rename the open list, or delete it (two taps, no browser dialog). */
+function ListEditor({ list, onRename, onDelete }: { list: WatchlistTab; onRename: (name: string) => Promise<void>; onDelete: () => Promise<void> }) {
+  const [name, setName] = useState(list.name);
+  const [confirm, setConfirm] = useState(false);
+  return (
+    <div className="mb-2 flex items-center gap-2 rounded-xl bg-raised p-2">
+      <input
+        value={name}
+        maxLength={24}
+        onChange={(e) => setName(e.target.value)}
+        onBlur={() => name.trim() !== list.name && void onRename(name)}
+        onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+        aria-label="Watchlist name"
+        className="h-8 min-w-0 flex-1 rounded-lg border-0 bg-card px-2.5 text-base text-ink focus:outline-none focus:ring-2 focus:ring-brand-blue/30 sm:text-[13px]"
+      />
+      <button
+        type="button"
+        onClick={() => (confirm ? void onDelete() : setConfirm(true))}
+        onBlur={() => setConfirm(false)}
+        className={`h-8 shrink-0 rounded-lg px-3 text-[12.5px] font-medium ${confirm ? "bg-red-600 text-white" : "text-down hover:bg-down/10"}`}
+      >
+        {confirm ? `Delete ${list.count} symbols?` : "Delete list"}
+      </button>
     </div>
   );
 }
