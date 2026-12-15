@@ -22,6 +22,7 @@
     "admin:create": "tsx scripts/create-admin.ts",
     "engine": "tsx apps/api/src/engine/main.ts",
     "import:angel": "tsx apps/api/src/importers/importAll.ts",
+    "tally:sync": "tsx apps/api/src/tally/angelTallySync.ts",
     "typecheck:engine": "tsc -p tsconfig.engine.json"
   },
   "prisma": {

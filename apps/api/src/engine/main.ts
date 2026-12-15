@@ -17,6 +17,8 @@
 //   hourly         the same sync outside those hours
 //   every 2 min    import new Angel statements dropped in the report folders
 //                  (contract notes, ledgers, trade reports, tax P&L)
+//   every 30 min   post new Angel trades, DP charges and fund moves to Tally
+//                  (config\fwos-tally-sync.json; preview only until mode "post")
 //   daily          refresh the instrument list
 //   23:50          log out of Angel (sessions end at midnight anyway)
 import { PrismaClient } from "@prisma/client";
@@ -28,6 +30,8 @@ import { OrderWorker } from "./orders";
 import { syncAccount } from "./sync";
 import { startTradingTools } from "./tradingTools";
 import { importDirs, ReportWatcher } from "../importers/watcher";
+import { tallySyncConfigPath, loadConfig as loadTallyConfig, runSync as runTallySync } from "../tally/angelTallySync";
+import { existsSync } from "node:fs";
 
 const db = new PrismaClient();
 const config = loadConfig();
@@ -105,6 +109,9 @@ async function main(): Promise<void> {
     await reports.scan();
   });
   every(60_000, "Sync", syncJob);
+  every(30 * 60_000, "Tally sync", async () => {
+    if (existsSync(tallySyncConfigPath())) await runTallySync(loadTallyConfig(tallySyncConfigPath()));
+  });
   every(1_000, "Order sending", async () => {
     await worker.sendQueued();
     await worker.sendCancels();
