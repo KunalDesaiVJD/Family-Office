@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Unattended Family Wealth OS update, run every 30 minutes as SYSTEM by the
+  Unattended Family Wealth OS update, run every 5 minutes as SYSTEM by the
   "Family Wealth OS Auto Update" task (approved by Kunal, 15 Dec 2026).
 
 .DESCRIPTION

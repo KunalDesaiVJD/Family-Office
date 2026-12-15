@@ -143,7 +143,7 @@ function Save-InstalledCommit {
     if (Test-Path $FailedFile) { Remove-Item $FailedFile -Force }
 }
 
-# Unattended updates: every 30 minutes as SYSTEM (auto-update.ps1 skips market
+# Unattended updates: every 5 minutes as SYSTEM (auto-update.ps1 skips market
 # hours and does nothing without a new commit). The script runs from a copy in
 # config\auto-update, which only Administrators and SYSTEM can change.
 function Register-AutoUpdateTask {
@@ -153,11 +153,11 @@ function Register-AutoUpdateTask {
     Copy-Item (Join-Path $PSScriptRoot 'auto-update.ps1') $copy -Force
     $action   = New-ScheduledTaskAction -Execute (Get-PwshPath) -WorkingDirectory $AutoUpdateDir `
         -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$copy`""
-    $trigger  = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 30)
+    $trigger  = New-ScheduledTaskTrigger -Once -At (Get-Date).Date.AddMinutes(5) -RepetitionInterval (New-TimeSpan -Minutes 5)
     $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
         -ExecutionTimeLimit (New-TimeSpan -Hours 2) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $AutoUpdateTask -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force `
-        -Description 'Every 30 min: installs new commits (update.ps1), restarting only the portal and Angel engine. Skips weekdays 08:45-16:00 IST. Never restarts Windows.' | Out-Null
+        -Description 'Every 5 min: installs new commits (update.ps1), restarting only the portal and Angel engine. Skips weekdays 08:45-16:00 IST. Never restarts Windows.' | Out-Null
 }
 function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 
