@@ -10,6 +10,7 @@ import {
 } from "@/components/ui";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { SystemNav } from "@/components/system/SystemNav";
 import { getTenantProfile, listPortalUsers } from "@/server/data/admin";
 import type { FeatureFlag, Tenant, TenantUser } from "@/types/tenant";
 
@@ -144,20 +145,13 @@ export default async function AdminSettingsPage() {
     { label: "Onboarded", value: tenant ? formatDate(tenant.onboardedAt) : "" },
   ];
   return (
-    <div className="space-y-8">
+    <div className="grid grid-cols-1 gap-6 lg:grid-cols-[200px_minmax(0,1fr)]">
+    <SystemNav />
+    <div className="min-w-0 space-y-6">
       <PageHeader
-        eyebrow="V J Desai Family · System"
+        eyebrow="System"
         title="Admin Settings"
         description="Tenant profile, users and roles, and feature flags for the family office control plane."
-        actions={
-          <Button
-            variant="outline"
-            size="md"
-            leftIcon={<Icon name="download" size={16} />}
-          >
-            Export
-          </Button>
-        }
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -236,6 +230,7 @@ export default async function AdminSettingsPage() {
           ))}
         </div>
       </Card>
+    </div>
     </div>
   );
 }
