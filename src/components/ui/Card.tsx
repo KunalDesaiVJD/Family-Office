@@ -29,11 +29,11 @@ export function Card({
     >
       {hasHeader && (
         <header
-          className={`flex items-start justify-between gap-4 px-5 pt-5 sm:px-7 sm:pt-6 ${
+          className={`flex flex-wrap items-start justify-between gap-x-4 gap-y-3 px-5 pt-5 sm:px-7 sm:pt-6 ${
             padded ? "" : "border-b border-slate-100 pb-4 sm:pb-5"
           }`}
         >
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             {title && (
               <h3 className="text-[17px] font-semibold leading-6 text-ink">{title}</h3>
             )}
@@ -42,7 +42,7 @@ export function Card({
             )}
           </div>
           {action && (
-            <div className="shrink-0 text-[13px] font-medium text-brand-blue [&_a:hover]:text-brand-royal">
+            <div className="max-w-full shrink-0 text-[13px] font-medium text-brand-blue [&_a:hover]:text-brand-royal">
               {action}
             </div>
           )}
