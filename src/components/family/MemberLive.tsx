@@ -1,6 +1,7 @@
 "use client";
 
 import { Card } from "@/components/ui/Card";
+import { HoldingMenu } from "@/components/stock/HoldingMenu";
 import { StockLink } from "@/components/stock/StockLink";
 import { formatINR, formatNumber, formatPreciseINR } from "@/lib/format";
 import { useLiveHoldings } from "@/lib/live/useLiveHoldings";
@@ -69,8 +70,13 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
                   {holdings.map((h) => (
                     <tr key={h.key} className="hover:bg-raised">
                       <td className="px-4 py-3">
-                        <StockLink symbol={h.symbol} />
-                        <span className="block text-xs text-muted">{h.account.split("· ").pop()}</span>
+                        <div className="flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <StockLink symbol={h.symbol} />
+                            <span className="block text-xs text-muted">{h.account.split("· ").pop()}</span>
+                          </div>
+                          <HoldingMenu symbol={h.symbol} exchange={h.exchange} token={h.token || undefined} />
+                        </div>
                       </td>
                       <td className={`${td} text-right`}>{formatNumber(h.quantity)}</td>
                       <td className={`${td} text-right`}>{formatNumber(h.avgPrice, 2)}</td>

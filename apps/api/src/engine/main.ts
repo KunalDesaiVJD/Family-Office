@@ -19,6 +19,8 @@
 //                  (contract notes, ledgers, trade reports, tax P&L)
 //   every 30 min   post new Angel trades, DP charges and fund moves to Tally
 //                  (config\fwos-tally-sync.json; preview only until mode "post")
+//   every 5 sec    Trendlyne research (overview, technicals, news, events)
+//                  for stocks open in a stock window; held stocks every 6 h
 //   daily          refresh the instrument list
 //   23:50          log out of Angel (sessions end at midnight anyway)
 import { PrismaClient } from "@prisma/client";
@@ -27,6 +29,7 @@ import { loadConfig, log } from "./config";
 import { instrumentsFresh, refreshInstruments } from "./instruments";
 import { MarketFeed } from "./market";
 import { OrderWorker } from "./orders";
+import { ResearchWorker } from "./research";
 import { syncAccount } from "./sync";
 import { startTradingTools } from "./tradingTools";
 import { importDirs, ReportWatcher } from "../importers/watcher";
@@ -39,6 +42,7 @@ const sessions = new AccountSessions(db, config);
 const worker = new OrderWorker(db, sessions, config);
 const reports = new ReportWatcher(db, importDirs());
 const market = new MarketFeed(db, sessions);
+const research = new ResearchWorker(db);
 
 /** Run a job on an interval, never overlapping itself. */
 function every(ms: number, name: string, job: () => Promise<void>): void {
@@ -121,6 +125,8 @@ async function main(): Promise<void> {
   startTradingTools(db, sessions, every);
   every(1_000, "Live quotes", quietly("Live quotes", () => market.refreshQuotes()));
   every(1_000, "Charts", () => market.refreshCandles());
+  every(5_000, "Trendlyne research", quietly("Trendlyne research", () => research.refresh()));
+  every(10 * 60_000, "Trendlyne warm-up", () => research.warmHoldings());
 }
 
 process.on("SIGINT", () => void sessions.logoutAll().finally(() => process.exit(0)));

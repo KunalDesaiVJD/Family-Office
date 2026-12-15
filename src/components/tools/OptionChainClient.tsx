@@ -35,12 +35,15 @@ export function OptionChainClient({
   underlyings,
   accounts,
   baskets,
+  initialName,
 }: {
   underlyings: Underlying[];
   accounts: ToolAccount[];
   baskets: { id: string; name: string }[];
+  /** Underlying to open first, e.g. from the watchlist's options quick list. */
+  initialName?: string;
 }) {
-  const [name, setName] = useState(underlyings.find((u) => u.name === "NIFTY")?.name ?? underlyings[0]?.name ?? "");
+  const [name, setName] = useState(underlyings.find((u) => u.name === initialName?.toUpperCase())?.name ?? underlyings.find((u) => u.name === "NIFTY")?.name ?? underlyings[0]?.name ?? "");
   const underlying = underlyings.find((u) => u.name === name) ?? null;
   const [expiries, setExpiries] = useState<string[]>([]);
   const [expiry, setExpiry] = useState("");

@@ -139,6 +139,40 @@ function quoteView(base: { exchange: string; token: string; symbol: string; name
 }
 
 /** Everything the Trade screen shows live, for one user: indices, their watchlist, and the family's holdings and positions. */
+export interface WatchlistData {
+  watchlists: WatchlistTab[];
+  activeWatchlistId: string | null;
+  watchlist: WatchItemView[];
+}
+
+/** The user's named watchlists and the live rows of one of them (the side panel's data). */
+export async function getWatchlistData(tenantId: string, userId: string, watchlistId?: string | null): Promise<WatchlistData> {
+  const db = getDb();
+  const lists = await db.watchlist.findMany({
+    where: { tenantId, userId },
+    orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
+    select: { id: true, name: true, _count: { select: { items: true } } },
+  });
+  const active = lists.find((l) => l.id === watchlistId) ?? lists[0] ?? null;
+  const watch = active
+    ? await db.watchlistItem.findMany({ where: { tenantId, watchlistId: active.id }, orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }] })
+    : [];
+  const keys = watch.map((w) => ({ exchange: w.exchange, token: w.token }));
+  const [quotes, instruments] = keys.length
+    ? await Promise.all([db.liveQuote.findMany({ where: { OR: keys } }), db.brokerInstrument.findMany({ where: { OR: keys } })])
+    : [[] as LiveQuote[], [] as BrokerInstrument[]];
+  const quoteBy = new Map(quotes.map((q) => [quoteKey(q.exchange, q.token), q]));
+  const instBy = new Map(instruments.map((i) => [quoteKey(i.exchange, i.token), i]));
+  return {
+    watchlists: lists.map((l) => ({ id: l.id, name: l.name, count: l._count.items })),
+    activeWatchlistId: active?.id ?? null,
+    watchlist: watch.map((w) => {
+      const inst = instBy.get(quoteKey(w.exchange, w.token));
+      return { ...quoteView(w, quoteBy.get(quoteKey(w.exchange, w.token))), id: w.id, instrument: inst ? toInstrumentOption(inst) : null };
+    }),
+  };
+}
+
 export async function getMarketData(tenantId: string, userId: string, watchlistId?: string | null): Promise<MarketData> {
   const db = getDb();
   const lists = userId

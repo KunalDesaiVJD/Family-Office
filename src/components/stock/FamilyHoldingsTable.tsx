@@ -1,11 +1,13 @@
 "use client";
 
-import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 
 import { pct, signed, tone } from "@/components/trading/terminal/format";
 import { formatINR, formatNumber } from "@/lib/format";
 import { stockHref } from "@/lib/portfolio/stockHref";
+import { HoldingMenu } from "./HoldingMenu";
+import { StockLink } from "./StockLink";
+import { useStockWindow } from "./window/StockWindowProvider";
 
 export interface FamilyHoldingInput {
   symbol: string;
@@ -44,6 +46,7 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
   const [view, setView] = useState<View>("stock");
   const [sort, setSort] = useState<{ key: SortKey; desc: boolean }>({ key: "current", desc: true });
   const [open, setOpen] = useState<Set<string>>(new Set());
+  const stock = useStockWindow();
 
   const total = useMemo(() => {
     const invested = rows.reduce((t, r) => t + r.invested, 0);
@@ -183,12 +186,17 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
                       </button>
                     </td>
                     <td className="px-3 py-3">
-                      {g.href ? (
-                        <Link href={g.href} prefetch={false} className="font-semibold text-ink hover:text-brand-blue hover:underline dark:hover:text-blue-300">{g.label}</Link>
-                      ) : (
-                        <span className="font-semibold text-ink">{g.label.split(" · ")[0]}</span>
-                      )}
-                      <div className="text-xs text-muted">{g.sub}</div>
+                      <div className="flex items-center justify-between gap-3">
+                        <div className="min-w-0">
+                          {g.href ? (
+                            <StockLink symbol={g.label}>{g.label}</StockLink>
+                          ) : (
+                            <span className="font-semibold text-ink">{g.label.split(" · ")[0]}</span>
+                          )}
+                          <div className="text-xs text-muted">{g.sub}</div>
+                        </div>
+                        {view === "stock" && <HoldingMenu symbol={g.label} />}
+                      </div>
                     </td>
                     <td className="px-3 py-3 text-right">{view === "stock" ? formatNumber(g.quantity) : ""}</td>
                     <td className="px-3 py-3 text-right">{view === "stock" && g.quantity ? formatNumber(g.invested / g.quantity, 2) : ""}</td>
@@ -212,7 +220,7 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
                         <td />
                         <td className="px-3 py-2 pl-6">
                           {view === "member" ? (
-                            <Link href={stockHref(c.symbol)} prefetch={false} className="font-medium text-ink hover:text-brand-blue hover:underline">{base(c.symbol)}</Link>
+                            <StockLink symbol={c.symbol} className="font-medium">{base(c.symbol)}</StockLink>
                           ) : (
                             <span className="text-ink">{c.account}</span>
                           )}
@@ -257,7 +265,7 @@ export function FamilyHoldingsTable({ rows }: { rows: FamilyHoldingInput[] }) {
           return (
             <li key={g.key}>
               {g.href ? (
-                <Link href={g.href} prefetch={false} className="block px-4 py-3 active:bg-raised">{body}</Link>
+                <button type="button" onClick={() => stock.open({ symbol: g.label })} className="block w-full px-4 py-3 text-left active:bg-raised">{body}</button>
               ) : (
                 <button type="button" onClick={() => toggle(g.key)} className="block w-full px-4 py-3 text-left active:bg-raised">
                   {body}
