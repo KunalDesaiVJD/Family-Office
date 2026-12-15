@@ -1,0 +1,108 @@
+// Minimal client for TallyPrime's XML-over-HTTP interface (port 9000 by
+// default). Only what the Angel -> Tally sync needs: read vouchers and stock
+// items of one company, and import vouchers and stock items.
+
+export const xmlEscape = (s: string): string =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+
+const unescape = (s: string): string =>
+  s
+    .replace(/&#(\d+);/g, (_, n) => (Number(n) < 32 ? "" : String.fromCharCode(Number(n))))
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+
+const tag = (block: string, name: string): string => {
+  const m = new RegExp(`<${name}(?:\\s[^>]*)?>([\\s\\S]*?)</${name}>`).exec(block);
+  return m ? unescape(m[1].trim()) : "";
+};
+
+const blocks = (xml: string, name: string): string[] =>
+  [...xml.matchAll(new RegExp(`<${name}[\\s>][\\s\\S]*?</${name}>`, "g"))].map((m) => m[0]);
+
+/** Tally "20261201" from "2026-12-01". */
+export const tallyDate = (iso: string): string => iso.replace(/-/g, "");
+const isoDate = (d: string): string => `${d.slice(0, 4)}-${d.slice(4, 6)}-${d.slice(6, 8)}`;
+
+export interface TallyLedgerLine {
+  ledger: string;
+  /** Tally sign: negative = debit, positive = credit. */
+  amount: number;
+}
+
+export interface TallyVoucher {
+  date: string;
+  type: string;
+  number: string;
+  narration: string;
+  guid: string;
+  lines: TallyLedgerLine[];
+}
+
+export interface ImportResult {
+  created: number;
+  altered: number;
+  errors: number;
+  lastVchId?: string;
+  raw: string;
+}
+
+export class TallyClient {
+  constructor(
+    private readonly url: string,
+    private readonly company: string,
+  ) {}
+
+  private async post(body: string): Promise<string> {
+    const res = await fetch(this.url, {
+      method: "POST",
+      headers: { "Content-Type": "text/xml; charset=utf-8" },
+      body,
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!res.ok) throw new Error(`Tally HTTP ${res.status}`);
+    return res.text();
+  }
+
+  /** Companies currently open in Tally. */
+  async openCompanies(): Promise<string[]> {
+    const xml = await this.post(
+      `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosCo</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosCo" ISMODIFY="No"><TYPE>Company</TYPE><FETCH>NAME</FETCH></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
+    );
+    return [...xml.matchAll(/<COMPANY NAME="([^"]+)"/g)].map((m) => unescape(m[1]));
+  }
+
+  /** Vouchers between two dates that touch `ledger`. */
+  async vouchers(from: string, to: string, ledger: string): Promise<TallyVoucher[]> {
+    const xml = await this.post(
+      `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosVch</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>${tallyDate(from)}</SVFROMDATE><SVTODATE>${tallyDate(to)}</SVTODATE><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosVch" ISMODIFY="No"><TYPE>Voucher</TYPE><FETCH>DATE,VOUCHERTYPENAME,VOUCHERNUMBER,NARRATION,GUID,ALLLEDGERENTRIES.LEDGERNAME,ALLLEDGERENTRIES.AMOUNT</FETCH><FILTERS>FwosHasLedger</FILTERS></COLLECTION><SYSTEM TYPE="Formulae" NAME="FwosHasLedger">NOT $$IsEmpty:$$FilterCount:AllLedgerEntries:FwosIsLedger</SYSTEM><SYSTEM TYPE="Formulae" NAME="FwosIsLedger">$LedgerName = "${xmlEscape(ledger)}"</SYSTEM></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
+    );
+    return blocks(xml, "VOUCHER").map((v) => ({
+      date: isoDate(tag(v, "DATE")),
+      type: tag(v, "VOUCHERTYPENAME"),
+      number: tag(v, "VOUCHERNUMBER"),
+      narration: tag(v, "NARRATION"),
+      guid: tag(v, "GUID"),
+      lines: blocks(v, "ALLLEDGERENTRIES.LIST").map((l) => ({ ledger: tag(l, "LEDGERNAME"), amount: Number(tag(l, "AMOUNT")) || 0 })),
+    }));
+  }
+
+  /** Names of all stock items of the company. */
+  async stockItems(): Promise<string[]> {
+    const xml = await this.post(
+      `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosSI</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosSI" ISMODIFY="No"><TYPE>StockItem</TYPE><FETCH>NAME</FETCH></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
+    );
+    return [...xml.matchAll(/<STOCKITEM NAME="([^"]+)"/g)].map((m) => unescape(m[1]));
+  }
+
+  /** Import masters or vouchers (the inner TALLYMESSAGE content). */
+  async importData(reportName: "All Masters" | "Vouchers", messages: string): Promise<ImportResult> {
+    const raw = await this.post(
+      `<ENVELOPE><HEADER><TALLYREQUEST>Import Data</TALLYREQUEST></HEADER><BODY><IMPORTDATA><REQUESTDESC><REPORTNAME>${reportName}</REPORTNAME><STATICVARIABLES><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES></REQUESTDESC><REQUESTDATA><TALLYMESSAGE xmlns:UDF="TallyUDF">${messages}</TALLYMESSAGE></REQUESTDATA></IMPORTDATA></BODY></ENVELOPE>`,
+    );
+    const num = (name: string) => Number(tag(raw, name)) || 0;
+    return { created: num("CREATED"), altered: num("ALTERED"), errors: num("ERRORS") + num("EXCEPTIONS"), lastVchId: tag(raw, "LASTVCHID") || undefined, raw };
+  }
+}
