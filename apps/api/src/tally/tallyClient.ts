@@ -60,7 +60,7 @@ export class TallyClient {
       method: "POST",
       headers: { "Content-Type": "text/xml; charset=utf-8" },
       body,
-      signal: AbortSignal.timeout(120_000),
+      signal: AbortSignal.timeout(600_000),
     });
     if (!res.ok) throw new Error(`Tally HTTP ${res.status}`);
     return res.text();
@@ -95,6 +95,34 @@ export class TallyClient {
       `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosSI</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosSI" ISMODIFY="No"><TYPE>StockItem</TYPE><FETCH>NAME</FETCH></COLLECTION></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
     );
     return [...xml.matchAll(/<STOCKITEM NAME="([^"]+)"/g)].map((m) => unescape(m[1]));
+  }
+
+  /**
+   * Closing quantity of every stock item on `asOf`; with `only`, also the
+   * closing value of that one item. Valuing every item makes Tally recompute
+   * years of stock and freezes it for many minutes, so values are fetched
+   * only for single items.
+   */
+  async stockBalances(from: string, asOf: string, only?: string): Promise<{ name: string; quantity: number; value: number }[]> {
+    const fetch = only ? "NAME,CLOSINGBALANCE,CLOSINGVALUE" : "NAME,CLOSINGBALANCE";
+    const filter = only ? `<FILTERS>FwosOnly</FILTERS></COLLECTION><SYSTEM TYPE="Formulae" NAME="FwosOnly">$Name = "${xmlEscape(only)}"</SYSTEM>` : "</COLLECTION>";
+    const xml = await this.post(
+      `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosStock</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>${tallyDate(from)}</SVFROMDATE><SVTODATE>${tallyDate(asOf)}</SVTODATE><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosStock" ISMODIFY="No"><TYPE>StockItem</TYPE><FETCH>${fetch}</FETCH>${filter}</TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
+    );
+    return [...xml.matchAll(/<STOCKITEM NAME="([^"]+)"[\s\S]*?<\/STOCKITEM>/g)].map((m) => ({
+      name: unescape(m[1]),
+      quantity: Number((/-?[\d.]+/.exec(tag(m[0], "CLOSINGBALANCE")) ?? ["0"])[0]) || 0,
+      // Tally values carry the debit sign (negative); report cost as positive.
+      value: Math.abs(Number(tag(m[0], "CLOSINGVALUE")) || 0),
+    }));
+  }
+
+  /** A ledger's closing balance on `asOf`; positive = debit (the party owes us). */
+  async ledgerBalance(name: string, from: string, asOf: string): Promise<number> {
+    const xml = await this.post(
+      `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosLed</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>${tallyDate(from)}</SVFROMDATE><SVTODATE>${tallyDate(asOf)}</SVTODATE><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosLed" ISMODIFY="No"><TYPE>Ledger</TYPE><FETCH>NAME,CLOSINGBALANCE</FETCH><FILTERS>FwosIsName</FILTERS></COLLECTION><SYSTEM TYPE="Formulae" NAME="FwosIsName">$Name = "${xmlEscape(name)}"</SYSTEM></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,
+    );
+    return -(Number(tag(xml, "CLOSINGBALANCE")) || 0);
   }
 
   /** Import masters or vouchers (the inner TALLYMESSAGE content). */

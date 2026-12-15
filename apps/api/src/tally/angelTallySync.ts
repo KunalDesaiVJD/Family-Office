@@ -1,64 +1,86 @@
-// Angel One -> Tally voucher sync, in the books' own pattern (learned from the
-// Dixita Kunal Desai company, FY 2026-27):
+// Angel One -> Tally vouchers, in the books' own pattern (learned from the
+// Dixita Kunal Desai company, FY 2026-27). Pure: no database, files or network.
 //
-// * One Journal per trade date. "Share Investments" carries one stock line per
-//   scrip: quantity, rate = amount / quantity, amount = Angel's per-scrip
-//   grand total (brokerage, STT and levies included) rounded to the rupee.
-//   Buys debit the investment ledger, sells credit it; the broker ledger
-//   ("Angel Broking Pvt Ltd") takes the net.
-// * DP charges and account maintenance: Journal, Dr "Demat Charges", Cr broker.
-// * Funds added to Angel: Payment, Dr broker, Cr bank. Funds withdrawn: Receipt.
+// * One Journal per trade date. The investment ledger ("Share Investments")
+//   carries one stock line per scrip: quantity, rate = amount / quantity,
+//   amount = Angel's per-scrip grand total (brokerage, STT and levies
+//   included) rounded to the rupee. Buys debit it, sells credit it; the broker
+//   ledger ("Angel Broking Pvt Ltd") takes the net.
+// * DP charges and account maintenance: Journal, Dr charges ledger, Cr broker.
+// * Funds added to Angel: Payment, Dr broker, Cr bank. Withdrawn: Receipt.
+// * Bonus: Stock Journal bringing in the new shares at nil cost. Split: Stock
+//   Journal taking out the old quantity and bringing in the new at the same cost.
 //
-// Sources are the Angel statements in the watched folders (date-wise trade
-// report, contract notes, combined ledger). The trade report gives the exact
-// per-scrip grand totals; for days it does not cover yet, the contract note's
-// day levies are spread over its scrips so the day still ties to Angel.
-//
-// Nothing is posted twice: a day is skipped when Tally already has a matching
-// voucher (posted by hand or by an earlier run), and every voucher this sync
-// posts carries its key in the narration. Every run appends to
-// logs\fwos-tally-sync-yyyymmdd.log. Mode "preview" (default) posts nothing.
-//
-//   npx tsx apps/api/src/tally/angelTallySync.ts [--config <file>] [--mode preview|post]
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
-import type { ParsedContractNote, ParsedLedger, ParsedTrade, ParsedTradeSummary } from "../../../../src/lib/brokerImport";
-import { listSourceFiles, readSourceFile } from "../importers/reader";
-import { TallyClient, tallyDate, xmlEscape, type TallyVoucher } from "./tallyClient";
+// Per-scrip totals, best source first: Angel's date-wise trade report (exact),
+// the contract note (its day levies spread over its scrips, so the day ties
+// to Angel), or the live trade book with charges estimated at Angel's rates
+// (marked estimated; checked again when the contract note arrives).
+import { tallyDate, xmlEscape, type TallyVoucher } from "./tallyClient";
 
-const ROOT = process.env.FWOS_ROOT ?? "F:\\Family Office";
+export type VoucherKind = "TRADES" | "CHARGES" | "FUNDS_IN" | "FUNDS_OUT" | "BONUS" | "SPLIT";
+export type TradeSource = "TRADE_SUMMARY" | "CONTRACT_NOTE" | "SMARTAPI";
 
-export interface AccountConfig {
+export interface CompanyLink {
   clientCode: string;
-  company: string;
   brokerLedger: string;
   investmentLedger: string;
   chargesLedger: string;
-  bankLedger: string;
-  /** Group for new stock items ("Primary" = none). */
-  stockGroup: string;
+  bankLedger: string | null;
   unit: string;
-  sourceDirs: string[];
   /** Angel symbol, BSE code or ISIN -> Tally stock item name. */
-  stockItems: Record<string, string>;
+  itemMap: Record<string, string>;
 }
 
-export interface SyncConfig {
-  mode: "preview" | "post";
-  tallyUrl: string;
-  /** First date the sync may post (earlier days are left to the books). */
-  syncFrom: string;
-  accounts: AccountConfig[];
+/** One trade as stored from Angel (any source). */
+export interface AngelTrade {
+  tradeDate: string;
+  source: TradeSource;
+  exchange: string;
+  segment: string;
+  product: string;
+  symbol: string;
+  scripName: string;
+  isin: string | null;
+  side: "BUY" | "SELL";
+  quantity: number;
+  price: number;
+  netRate: number | null;
+  brokerage: number;
+  otherCharges: number;
 }
 
-export type VoucherKind = "TRADES" | "CHARGES" | "FUNDS_IN" | "FUNDS_OUT";
+/** Contract note obligation of one exchange segment. */
+export interface AngelObligation {
+  tradeDate: string;
+  payInPayOut: number;
+  /** STT + GST + exchange + SEBI + stamp. */
+  levies: number;
+}
+
+export interface AngelLedgerRow {
+  date: string;
+  description: string;
+  debit: number;
+  credit: number;
+  /** Positive = money with Angel. */
+  balance: number;
+}
+
+export interface CorporateAction {
+  id: string;
+  symbol: string;
+  isin: string | null;
+  kind: "BONUS" | "SPLIT";
+  ratioFrom: number;
+  ratioTo: number;
+  exDate: string;
+}
 
 export interface StockLine {
   item: string;
-  symbol: string;
-  side: "BUY" | "SELL";
+  side: "BUY" | "SELL" | "IN" | "OUT";
   quantity: number;
-  /** Rupees, rounded; always positive. */
+  /** Rupees, positive. */
   amount: number;
 }
 
@@ -66,333 +88,291 @@ export interface PlannedVoucher {
   key: string;
   kind: VoucherKind;
   date: string;
-  voucherType: "Journal" | "Payment" | "Receipt";
-  /** Broker ledger effect: positive = broker owes the client more (Dr broker). */
-  brokerAmount: number;
-  stock: StockLine[];
+  voucherType: "Journal" | "Payment" | "Receipt" | "Stock Journal";
+  /** Broker ledger effect: positive = Dr broker (Angel owes the client more). */
+  amount: number;
+  angelAmount: number;
+  lines: StockLine[];
   narration: string;
   source: string;
-  /** Angel's own figure before rounding, for the log. */
-  angelAmount: number;
+  estimated: boolean;
 }
 
-const r0 = (n: number) => Math.round(n);
-const r2 = (n: number) => Math.round(n * 100) / 100;
-const norm = (s: string) => s.toUpperCase().replace(/LIMITED|LTD|\(DELIVERY\)|[^A-Z0-9]/g, "");
-
-// ---------- trades ----------
-
-interface ScripTotal {
+export interface ScripTotal {
   symbol: string;
   scripName: string;
-  isin?: string;
+  isin: string | null;
   side: "BUY" | "SELL";
   quantity: number;
   /** Signed: + receivable (sell), - payable (buy). */
   total: number;
 }
 
-function mergeScrips(rows: ScripTotal[]): ScripTotal[] {
-  const map = new Map<string, ScripTotal>();
-  for (const r of rows) {
-    const k = `${r.symbol}|${r.side}`;
-    const m = map.get(k);
-    if (m) {
-      m.quantity += r.quantity;
-      m.total += r.total;
-    } else map.set(k, { ...r });
-  }
-  return [...map.values()];
-}
+const r0 = (n: number) => Math.round(n);
+export const r2 = (n: number) => Math.round(n * 100) / 100;
+const norm = (s: string) => s.toUpperCase().replace(/-EQ$|-BE$/, "").replace(/LIMITED|LTD|\(DELIVERY\)|[^A-Z0-9]/g, "");
+const isEquityDelivery = (t: AngelTrade) => t.product === "DELIVERY" && /CAPITAL|EQUITY|CASH/i.test(t.segment);
 
-/** Trade-report rows: grand total = value -/+ brokerage and levies. */
-function fromTradeSummary(trades: ParsedTrade[]): ScripTotal[] {
+// ---------- per-scrip totals ----------
+
+/** Trade report: grand total = value -/+ brokerage and levies. */
+export function fromTradeSummary(trades: AngelTrade[]): ScripTotal[] {
   return trades.map((t) => {
     const value = t.quantity * t.price;
     const costs = t.brokerage + t.otherCharges;
-    return {
-      symbol: t.symbol,
-      scripName: t.scripName,
-      isin: t.isin,
-      side: t.side,
-      quantity: t.quantity,
-      total: t.side === "BUY" ? -(value + costs) : value - costs,
-    };
+    return { symbol: t.symbol, scripName: t.scripName, isin: t.isin, side: t.side, quantity: t.quantity, total: t.side === "BUY" ? -(value + costs) : value - costs };
   });
 }
 
-/** Contract note net obligation of one exchange segment (signed, + receivable). */
-function obligationNet(o: ParsedContractNote["obligations"][number]): number {
-  const net = o.otherCharges;
-  if (Math.sign(net) === Math.sign(o.payInPayOut) && Math.abs(net - o.payInPayOut) < Math.abs(o.payInPayOut) * 0.02 + 50) return net;
-  return o.payInPayOut - (o.stt + o.cgst + o.sgst + o.igst + o.exchangeCharges + o.sebiFees + o.stampDuty + o.ipfCharges);
+/** Statutory levies Angel charges on delivery equity, used to weight or estimate. */
+function expectedLevies(t: AngelTrade, brokerage: number): number {
+  const gross = t.quantity * t.price;
+  const exch = gross * (t.exchange === "BSE" ? 0.0000375 : 0.0000297);
+  const sebi = gross * 0.000001;
+  return gross * 0.001 + (t.side === "BUY" ? gross * 0.00015 : 0) + exch + sebi + 0.18 * (brokerage + exch + sebi);
 }
 
-/** Contract note: spread the day's levies over scrips so the day ties to Angel. */
-function fromContractNote(cn: ParsedContractNote): ScripTotal[] {
-  const rows = cn.trades.map((t) => {
-    const after = t.netRate !== undefined && t.netRate > 0 ? t.netRate : t.price;
+/** Contract note: spread the day's levies over its scrips so the day ties to Angel. */
+export function fromContractNote(trades: AngelTrade[], obligations: AngelObligation[]): ScripTotal[] {
+  const rows = trades.map((t) => {
+    const after = t.netRate && t.netRate > 0 ? t.netRate : t.price;
     const value = t.quantity * after;
-    const gross = t.quantity * t.price;
-    // Expected statutory levies on delivery equity: STT 0.1%, stamp 0.015% on
-    // buys, exchange + SEBI ~0.0031% with GST on brokerage + those.
-    const weight = gross * (0.001 + (t.side === "BUY" ? 0.00015 : 0) + 0.0000307 * 1.18) + Math.abs(value - gross) * 0.18;
-    return { symbol: t.symbol, scripName: t.scripName, isin: t.isin, side: t.side, quantity: t.quantity, total: t.side === "BUY" ? -value : value, weight };
+    const brokerage = Math.abs(value - t.quantity * t.price);
+    return { symbol: t.symbol, scripName: t.scripName, isin: t.isin, side: t.side, quantity: t.quantity, total: t.side === "BUY" ? -value : value, weight: expectedLevies(t, brokerage) };
   });
-  const net = cn.obligations.reduce((s, o) => s + obligationNet(o), 0);
-  const levies = rows.reduce((s, r) => s + r.total, 0) - net;
+  const levies = obligations.reduce((s, o) => s + o.levies, 0);
   const wsum = rows.reduce((s, r) => s + r.weight, 0) || 1;
   return rows.map(({ weight, ...r }) => ({ ...r, total: r.total - (levies * weight) / wsum }));
 }
 
-// ---------- planning ----------
-
-export interface SourceData {
-  summaries: ParsedTradeSummary[];
-  contractNotes: ParsedContractNote[];
-  ledgers: ParsedLedger[];
+/** Live trade book: brokerage 0.1% and statutory levies at Angel's rates (estimate). */
+export function fromTradeBook(trades: AngelTrade[]): ScripTotal[] {
+  return trades.map((t) => {
+    const value = t.quantity * t.price;
+    const brokerage = value * 0.001;
+    const costs = brokerage + expectedLevies(t, brokerage);
+    return { symbol: t.symbol, scripName: t.scripName, isin: t.isin, side: t.side, quantity: t.quantity, total: t.side === "BUY" ? -(value + costs) : value - costs };
+  });
 }
 
-export async function loadSources(acct: AccountConfig): Promise<SourceData> {
-  const out: SourceData = { summaries: [], contractNotes: [], ledgers: [] };
-  for (const file of await listSourceFiles(acct.sourceDirs)) {
-    for (const doc of await readSourceFile(file)) {
-      const rep = doc.report;
-      if (!rep || !("clientCode" in rep) || rep.clientCode.toUpperCase() !== acct.clientCode.toUpperCase()) continue;
-      if (rep.kind === "TRADE_SUMMARY") out.summaries.push(rep);
-      else if (rep.kind === "CONTRACT_NOTE") out.contractNotes.push(rep);
-      else if (rep.kind === "LEDGER") out.ledgers.push(rep);
+export interface TradeDay {
+  date: string;
+  source: TradeSource;
+  rows: ScripTotal[];
+  /** Angel's day net (+ receivable), unrounded. */
+  net: number;
+}
+
+/**
+ * Trade days with the best source for each. Live fills are used only for
+ * delivery equity and only once the day's trading is over (`closedBefore`).
+ */
+export function tradeDays(trades: AngelTrade[], obligations: AngelObligation[], closedBefore: string): TradeDay[] {
+  const dates = [...new Set(trades.map((t) => t.tradeDate))].sort();
+  const out: TradeDay[] = [];
+  for (const date of dates) {
+    const day = trades.filter((t) => t.tradeDate === date && !/FUT|OPT|FNO|FO/i.test(`${t.segment} ${t.product}`));
+    const pick = (s: TradeSource) => day.filter((t) => t.source === s);
+    let rows: ScripTotal[] = [];
+    let source: TradeSource = "TRADE_SUMMARY";
+    if (pick("TRADE_SUMMARY").length) rows = fromTradeSummary(pick("TRADE_SUMMARY"));
+    else if (pick("CONTRACT_NOTE").length) {
+      source = "CONTRACT_NOTE";
+      rows = fromContractNote(pick("CONTRACT_NOTE"), obligations.filter((o) => o.tradeDate === date));
+    } else {
+      source = "SMARTAPI";
+      const live = pick("SMARTAPI");
+      if (date >= closedBefore || live.some((t) => !isEquityDelivery(t))) continue;
+      rows = fromTradeBook(live);
     }
+    if (rows.length) out.push({ date, source, rows, net: r2(rows.reduce((s, r) => s + r.total, 0)) });
   }
   return out;
 }
 
-export function resolveItem(acct: AccountConfig, s: ScripTotal, existing: string[]): { item: string; isNew: boolean } {
-  for (const k of [s.symbol, s.isin ?? "", s.scripName]) if (k && acct.stockItems[k]) return { item: acct.stockItems[k], isNew: false };
+// ---------- stock items ----------
+
+export function resolveItem(link: CompanyLink, s: { symbol: string; isin: string | null; scripName: string }, existing: string[]): { item: string; isNew: boolean } {
+  const symbol = s.symbol.replace(/-EQ$|-BE$/, "");
+  for (const k of [symbol, s.isin ?? "", s.scripName]) if (k && link.itemMap[k]) return { item: link.itemMap[k], isNew: false };
   const byNorm = new Map(existing.map((e) => [norm(e), e]));
-  for (const k of [s.symbol, s.scripName]) {
+  for (const k of [symbol, s.scripName]) {
     const hit = k ? byNorm.get(norm(k)) : undefined;
     if (hit) return { item: hit, isNew: false };
   }
-  return { item: s.symbol.toUpperCase(), isNew: !existing.includes(s.symbol.toUpperCase()) };
+  const name = symbol.toUpperCase();
+  return { item: name, isNew: !existing.includes(name) };
 }
 
-export function planVouchers(acct: AccountConfig, src: SourceData, syncFrom: string, existingItems: string[]): { vouchers: PlannedVoucher[]; newItems: string[] } {
+// ---------- planning ----------
+
+export interface PlanInput {
+  link: CompanyLink;
+  postFrom: string;
+  days: TradeDay[];
+  ledger: AngelLedgerRow[];
+  corporateActions: CorporateAction[];
+  /** Tally quantity and value of an item just before a date (for bonus/split). */
+  stockBefore: (item: string, date: string) => { quantity: number; value: number } | undefined;
+  existingItems: string[];
+}
+
+export function planVouchers(input: PlanInput): { vouchers: PlannedVoucher[]; newItems: string[] } {
+  const { link, postFrom } = input;
   const vouchers: PlannedVoucher[] = [];
   const newItems = new Set<string>();
 
-  // Trades: latest trade report wins for the dates it covers; contract notes fill the rest.
-  const byDate = new Map<string, { rows: ScripTotal[]; source: string }>();
-  const summaries = [...src.summaries].sort((a, b) => a.periodTo.localeCompare(b.periodTo));
-  for (const s of summaries) {
-    const dates = new Set(s.trades.map((t) => t.tradeDate));
-    for (const d of dates) byDate.set(d, { rows: fromTradeSummary(s.trades.filter((t) => t.tradeDate === d && t.segment !== "FNO")), source: `trade report to ${s.periodTo}` });
-  }
-  const covered = (d: string) => summaries.some((s) => d >= s.periodFrom && d <= s.periodTo);
-  const cnByDate = new Map<string, ParsedContractNote[]>();
-  for (const cn of src.contractNotes) cnByDate.set(cn.tradeDate, [...(cnByDate.get(cn.tradeDate) ?? []), cn]);
-  for (const [d, cns] of cnByDate) {
-    if (byDate.has(d) || covered(d)) continue;
-    byDate.set(d, { rows: cns.flatMap(fromContractNote), source: `contract note ${cns.map((c) => c.contractNoteNo).join(",")}` });
-  }
-
-  for (const [date, { rows, source }] of [...byDate].sort()) {
-    if (date < syncFrom || rows.length === 0) continue;
+  for (const day of input.days) {
+    if (day.date < postFrom) continue;
     // One line per Tally stock item and side (NSE and BSE fills of a scrip merge).
-    const resolved = rows.map((s) => {
-      const { item, isNew } = resolveItem(acct, s, existingItems);
+    const merged = new Map<string, StockLine>();
+    for (const r of day.rows) {
+      const { item, isNew } = resolveItem(link, r, input.existingItems);
       if (isNew) newItems.add(item);
-      return { ...s, symbol: item };
+      const k = `${item}|${r.side}`;
+      const m = merged.get(k) ?? { item, side: r.side, quantity: 0, amount: 0 };
+      m.quantity += r.quantity;
+      m.amount += Math.abs(r.total);
+      merged.set(k, m);
+    }
+    const lines = [...merged.values()].map((l) => ({ ...l, amount: r0(l.amount) }));
+    const amount = lines.reduce((s, l) => s + (l.side === "SELL" ? l.amount : -l.amount), 0);
+    vouchers.push({
+      key: `${link.clientCode}:${day.date}:TRADES`,
+      kind: "TRADES",
+      date: day.date,
+      voucherType: "Journal",
+      amount,
+      angelAmount: day.net,
+      lines,
+      narration: "",
+      source: day.source === "TRADE_SUMMARY" ? "Angel trade report" : day.source === "CONTRACT_NOTE" ? "Angel contract note" : "Angel trade book (charges estimated)",
+      estimated: day.source === "SMARTAPI",
     });
-    const stock: StockLine[] = mergeScrips(resolved).map((s) => ({ item: s.symbol, symbol: s.symbol, side: s.side, quantity: s.quantity, amount: r0(Math.abs(s.total)) }));
-    const brokerAmount = stock.reduce((sum, l) => sum + (l.side === "SELL" ? l.amount : -l.amount), 0);
-    const angelAmount = r2(rows.reduce((sum, r) => sum + r.total, 0));
-    vouchers.push({ key: `${acct.clientCode}:${date}:TRADES`, kind: "TRADES", date, voucherType: "Journal", brokerAmount, stock, narration: "", source, angelAmount });
   }
 
-  // Charges and funds from the latest ledger covering each date.
-  const ledgers = [...src.ledgers].sort((a, b) => a.periodTo.localeCompare(b.periodTo));
-  const latestFor = (d: string) => [...ledgers].reverse().find((l) => d >= l.periodFrom && d <= l.periodTo);
   const seen = new Map<string, number>();
-  for (const l of ledgers) {
-    for (const e of l.entries) {
-      if (e.book !== "Combined" || e.isOpening || e.date < syncFrom || latestFor(e.date) !== l) continue;
-      const desc = e.description.toUpperCase();
-      let kind: VoucherKind | null = null;
-      if (/DP CHARGES|MAINTENANCE|AMC|DEMAT/.test(desc)) kind = "CHARGES";
-      else if (/FUNDS ADDED|FUNDS RECEIVED|PAYIN|PAY IN/.test(desc)) kind = "FUNDS_IN";
-      else if (/WITHDRAW|PAYOUT|PAY OUT|FUNDS PAID/.test(desc)) kind = "FUNDS_OUT";
-      if (!kind) continue; // trades come from the trade report / contract notes; buyback pairs net to zero
-      const angelAmount = r2(e.credit - e.debit);
-      const n = (seen.get(`${e.date}:${kind}`) ?? 0) + 1;
-      seen.set(`${e.date}:${kind}`, n);
-      vouchers.push({
-        key: `${acct.clientCode}:${e.date}:${kind}:${n}`,
-        kind,
-        date: e.date,
-        voucherType: kind === "CHARGES" ? "Journal" : kind === "FUNDS_IN" ? "Payment" : "Receipt",
-        brokerAmount: r0(angelAmount),
-        stock: [],
-        narration: kind === "FUNDS_IN" ? "ANGEL ONE LTD" : "",
-        source: `ledger to ${l.periodTo}: ${e.description}`,
-        angelAmount,
-      });
-    }
+  for (const e of input.ledger) {
+    if (e.date < postFrom) continue;
+    const kind = ledgerKind(e.description);
+    if (!kind) continue;
+    const angelAmount = r2(e.credit - e.debit);
+    const n = (seen.get(`${e.date}:${kind}`) ?? 0) + 1;
+    seen.set(`${e.date}:${kind}`, n);
+    if (kind !== "CHARGES" && !link.bankLedger) continue;
+    vouchers.push({
+      key: `${link.clientCode}:${e.date}:${kind}:${n}`,
+      kind,
+      date: e.date,
+      voucherType: kind === "CHARGES" ? "Journal" : kind === "FUNDS_IN" ? "Payment" : "Receipt",
+      amount: r0(angelAmount),
+      angelAmount,
+      lines: [],
+      narration: kind === "FUNDS_IN" ? "ANGEL ONE LTD" : "",
+      source: `Angel ledger: ${e.description}`,
+      estimated: false,
+    });
   }
+
+  for (const ca of input.corporateActions) {
+    if (ca.exDate < postFrom || ca.ratioFrom <= 0 || ca.ratioTo <= 0) continue;
+    const { item } = resolveItem(link, { symbol: ca.symbol, isin: ca.isin, scripName: ca.symbol }, input.existingItems);
+    const held = input.stockBefore(item, ca.exDate);
+    if (!held || held.quantity <= 0) continue;
+    const lines: StockLine[] =
+      ca.kind === "BONUS"
+        ? [{ item, side: "IN", quantity: Math.floor((held.quantity * ca.ratioTo) / ca.ratioFrom), amount: 0 }]
+        : [
+            { item, side: "OUT", quantity: held.quantity, amount: r2(held.value) },
+            { item, side: "IN", quantity: Math.floor((held.quantity * ca.ratioTo) / ca.ratioFrom), amount: r2(held.value) },
+          ];
+    vouchers.push({
+      key: `${link.clientCode}:${ca.exDate}:${ca.kind}:${ca.id}`,
+      kind: ca.kind,
+      date: ca.exDate,
+      voucherType: "Stock Journal",
+      amount: 0,
+      angelAmount: 0,
+      lines,
+      narration: `${ca.kind === "BONUS" ? "Bonus" : "Split"} ${ca.ratioFrom}:${ca.ratioTo} ${ca.symbol}`,
+      source: "Approved corporate action",
+      estimated: false,
+    });
+  }
+
   vouchers.sort((a, b) => a.date.localeCompare(b.date) || a.key.localeCompare(b.key));
   return { vouchers, newItems: [...newItems] };
 }
 
+export function ledgerKind(description: string): VoucherKind | null {
+  const d = description.toUpperCase();
+  if (/BUYBACK|BUY BACK|TRADES EXECUTED|OPENING/.test(d)) return null;
+  if (/DP CHARGES|MAINTENANCE|AMC|DEMAT/.test(d)) return "CHARGES";
+  if (/FUNDS ADDED|FUNDS RECEIVED|PAYIN|PAY IN/.test(d)) return "FUNDS_IN";
+  if (/WITHDRAW|PAYOUT|PAY OUT|FUNDS PAID/.test(d)) return "FUNDS_OUT";
+  return null;
+}
+
 // ---------- duplicate check ----------
 
-export function findExisting(v: PlannedVoucher, acct: AccountConfig, tally: TallyVoucher[]): TallyVoucher | undefined {
-  const tag = `[FWOS ${v.key}]`;
-  const tagged = tally.find((t) => t.narration.includes(tag));
+export const tagOf = (key: string) => `[FWOS ${key}]`;
+
+export const brokerEffect = (t: TallyVoucher, brokerLedger: string) =>
+  -t.lines.filter((l) => l.ledger === brokerLedger).reduce((s, l) => s + l.amount, 0);
+
+export function findExisting(v: PlannedVoucher, link: CompanyLink, tally: TallyVoucher[]): TallyVoucher | undefined {
+  const tagged = tally.find((t) => t.narration.includes(tagOf(v.key)));
   if (tagged) return tagged;
-  const brokerEffect = (t: TallyVoucher) => -t.lines.filter((l) => l.ledger === acct.brokerLedger).reduce((s, l) => s + l.amount, 0);
   const sameDay = tally.filter((t) => t.date === v.date);
-  if (v.kind === "TRADES") return sameDay.find((t) => t.lines.some((l) => l.ledger === acct.investmentLedger));
-  if (v.kind === "CHARGES") return sameDay.find((t) => t.lines.some((l) => l.ledger === acct.chargesLedger) && Math.abs(brokerEffect(t) - v.brokerAmount) <= 1);
-  return sameDay.find((t) => t.type === v.voucherType && Math.abs(brokerEffect(t) - v.brokerAmount) <= 1);
+  if (v.kind === "TRADES") return sameDay.find((t) => t.lines.some((l) => l.ledger === link.investmentLedger));
+  if (v.kind === "CHARGES") return sameDay.find((t) => t.lines.some((l) => l.ledger === link.chargesLedger) && Math.abs(brokerEffect(t, link.brokerLedger) - v.amount) <= 1);
+  if (v.kind === "BONUS" || v.kind === "SPLIT") return sameDay.find((t) => t.type === "Stock Journal" && t.narration.toUpperCase().includes(v.kind));
+  return sameDay.find((t) => t.type === v.voucherType && Math.abs(brokerEffect(t, link.brokerLedger) - v.amount) <= 1);
 }
 
 // ---------- Tally XML ----------
 
 const amt = (n: number) => n.toFixed(2);
 
-export function voucherXml(v: PlannedVoucher, acct: AccountConfig): string {
-  const narration = `${v.narration ? `${v.narration} ` : ""}[FWOS ${v.key}]`;
+export function voucherXml(v: PlannedVoucher, link: CompanyLink): string {
+  const narration = `${v.narration ? `${v.narration} ` : ""}${tagOf(v.key)}`;
+  const head = (view: string) =>
+    `<VOUCHER VCHTYPE="${v.voucherType}" ACTION="Create" OBJVIEW="${view}"><DATE>${tallyDate(v.date)}</DATE><EFFECTIVEDATE>${tallyDate(v.date)}</EFFECTIVEDATE><VOUCHERTYPENAME>${v.voucherType}</VOUCHERTYPENAME><PERSISTEDVIEW>${view}</PERSISTEDVIEW><NARRATION>${xmlEscape(narration)}</NARRATION>`;
+  const qty = (q: number) => ` ${q} ${link.unit}`;
+
+  if (v.voucherType === "Stock Journal") {
+    const inv = (l: StockLine) => {
+      const isIn = l.side === "IN";
+      const rate = l.quantity ? (l.amount / l.quantity).toFixed(2) : "0.00";
+      return `<${isIn ? "INVENTORYENTRIESIN" : "INVENTORYENTRIESOUT"}.LIST><STOCKITEMNAME>${xmlEscape(l.item)}</STOCKITEMNAME><ISDEEMEDPOSITIVE>${isIn ? "Yes" : "No"}</ISDEEMEDPOSITIVE><RATE>${rate}/${link.unit}</RATE><AMOUNT>${amt(isIn ? -l.amount : l.amount)}</AMOUNT><ACTUALQTY>${qty(l.quantity)}</ACTUALQTY><BILLEDQTY>${qty(l.quantity)}</BILLEDQTY></${isIn ? "INVENTORYENTRIESIN" : "INVENTORYENTRIESOUT"}.LIST>`;
+    };
+    return `${head("Consumption Voucher View")}${v.lines.filter((l) => l.side === "OUT").map(inv).join("")}${v.lines.filter((l) => l.side === "IN").map(inv).join("")}</VOUCHER>`;
+  }
+
   const entry = (ledger: string, amount: number, inner = "") =>
     `<ALLLEDGERENTRIES.LIST><LEDGERNAME>${xmlEscape(ledger)}</LEDGERNAME><ISDEEMEDPOSITIVE>${amount < 0 ? "Yes" : "No"}</ISDEEMEDPOSITIVE><AMOUNT>${amt(amount)}</AMOUNT>${inner}</ALLLEDGERENTRIES.LIST>`;
   const lines: string[] = [];
   if (v.kind === "TRADES") {
     for (const side of ["BUY", "SELL"] as const) {
-      const ls = v.stock.filter((l) => l.side === side);
+      const ls = v.lines.filter((l) => l.side === side);
       if (!ls.length) continue;
       const sign = side === "BUY" ? -1 : 1; // Tally: negative = debit
       const inv = ls
-        .map((l) => {
-          const rate = (l.amount / l.quantity).toFixed(2);
-          return `<INVENTORYALLOCATIONS.LIST><STOCKITEMNAME>${xmlEscape(l.item)}</STOCKITEMNAME><ISDEEMEDPOSITIVE>${sign < 0 ? "Yes" : "No"}</ISDEEMEDPOSITIVE><RATE>${rate}/${acct.unit}</RATE><AMOUNT>${amt(sign * l.amount)}</AMOUNT><ACTUALQTY> ${l.quantity} ${acct.unit}</ACTUALQTY><BILLEDQTY> ${l.quantity} ${acct.unit}</BILLEDQTY></INVENTORYALLOCATIONS.LIST>`;
-        })
+        .map(
+          (l) =>
+            `<INVENTORYALLOCATIONS.LIST><STOCKITEMNAME>${xmlEscape(l.item)}</STOCKITEMNAME><ISDEEMEDPOSITIVE>${sign < 0 ? "Yes" : "No"}</ISDEEMEDPOSITIVE><RATE>${(l.amount / l.quantity).toFixed(2)}/${link.unit}</RATE><AMOUNT>${amt(sign * l.amount)}</AMOUNT><ACTUALQTY>${qty(l.quantity)}</ACTUALQTY><BILLEDQTY>${qty(l.quantity)}</BILLEDQTY></INVENTORYALLOCATIONS.LIST>`,
+        )
         .join("");
-      lines.push(entry(acct.investmentLedger, sign * ls.reduce((s, l) => s + l.amount, 0), inv));
+      lines.push(entry(link.investmentLedger, sign * ls.reduce((s, l) => s + l.amount, 0), inv));
     }
-    lines.push(entry(acct.brokerLedger, -v.brokerAmount));
+    lines.push(entry(link.brokerLedger, -v.amount));
   } else if (v.kind === "CHARGES") {
-    lines.push(entry(acct.chargesLedger, v.brokerAmount), entry(acct.brokerLedger, -v.brokerAmount));
+    lines.push(entry(link.chargesLedger, v.amount), entry(link.brokerLedger, -v.amount));
   } else {
-    lines.push(entry(acct.brokerLedger, -v.brokerAmount), entry(acct.bankLedger, v.brokerAmount));
+    lines.push(entry(link.brokerLedger, -v.amount), entry(link.bankLedger ?? "", v.amount));
   }
-  return `<VOUCHER VCHTYPE="${v.voucherType}" ACTION="Create" OBJVIEW="Accounting Voucher View"><DATE>${tallyDate(v.date)}</DATE><EFFECTIVEDATE>${tallyDate(v.date)}</EFFECTIVEDATE><VOUCHERTYPENAME>${v.voucherType}</VOUCHERTYPENAME><PERSISTEDVIEW>Accounting Voucher View</PERSISTEDVIEW><NARRATION>${xmlEscape(narration)}</NARRATION>${lines.join("")}</VOUCHER>`;
+  return `${head("Accounting Voucher View")}${lines.join("")}</VOUCHER>`;
 }
 
-export const stockItemXml = (name: string, acct: AccountConfig) =>
-  `<STOCKITEM NAME="${xmlEscape(name)}" ACTION="Create"><NAME.LIST><NAME>${xmlEscape(name)}</NAME></NAME.LIST><PARENT>${acct.stockGroup === "Primary" ? "" : xmlEscape(acct.stockGroup)}</PARENT><BASEUNITS>${xmlEscape(acct.unit)}</BASEUNITS></STOCKITEM>`;
-
-// ---------- run ----------
-
-const pad = (n: number) => String(n).padStart(2, "0");
-function istStamp(): { day: string; time: string } {
-  const d = new Date(Date.now() + 330 * 60_000);
-  return { day: `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}`, time: `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}:${pad(d.getUTCSeconds())}` };
-}
-
-function logger() {
-  const dir = path.join(ROOT, "logs");
-  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
-  const { day } = istStamp();
-  const file = path.join(dir, `fwos-tally-sync-${day}.log`);
-  return (event: Record<string, unknown>) => {
-    const line = JSON.stringify({ at: `${istStamp().day} ${istStamp().time} IST`, ...event });
-    appendFileSync(file, `${line}\n`);
-    console.log(line);
-  };
-}
-
-export async function runSync(cfg: SyncConfig): Promise<void> {
-  const log = logger();
-  for (const acct of cfg.accounts) {
-    const tally = new TallyClient(cfg.tallyUrl, acct.company);
-    let open: string[];
-    try {
-      open = await tally.openCompanies();
-    } catch (error) {
-      log({ event: "tally-unreachable", client: acct.clientCode, error: String(error) });
-      continue;
-    }
-    if (!open.includes(acct.company)) {
-      log({ event: "company-not-open", client: acct.clientCode, company: acct.company });
-      continue;
-    }
-    const src = await loadSources(acct);
-    const items = await tally.stockItems();
-    const { vouchers, newItems } = planVouchers(acct, src, cfg.syncFrom, items);
-    const today = new Date(Date.now() + 330 * 60_000).toISOString().slice(0, 10);
-    const existing = await tally.vouchers(cfg.syncFrom, today, acct.brokerLedger);
-
-    const toPost: PlannedVoucher[] = [];
-    let matched = 0;
-    for (const v of vouchers) {
-      const hit = findExisting(v, acct, existing);
-      const brokerInTally = hit ? -hit.lines.filter((l) => l.ledger === acct.brokerLedger).reduce((s, l) => s + l.amount, 0) : undefined;
-      if (hit) {
-        matched++;
-        if (Math.abs((brokerInTally ?? 0) - v.brokerAmount) > 1)
-          log({ event: "exists-differs", client: acct.clientCode, key: v.key, tally: `${hit.type} ${hit.number}`, planned: v.brokerAmount, inTally: brokerInTally, diff: r2((brokerInTally ?? 0) - v.brokerAmount) });
-        continue;
-      }
-      toPost.push(v);
-      log({ event: cfg.mode === "post" ? "posting" : "would-post", client: acct.clientCode, key: v.key, type: v.voucherType, brokerAmount: v.brokerAmount, angelAmount: v.angelAmount, source: v.source, lines: v.stock.map((l) => `${l.side} ${l.item} ${l.quantity} @ ${(l.amount / l.quantity).toFixed(2)} = ${l.amount}`) });
-    }
-    const needItems = newItems.filter((n) => toPost.some((v) => v.stock.some((l) => l.item === n)));
-    log({ event: "checked", client: acct.clientCode, mode: cfg.mode, planned: vouchers.length, alreadyInTally: matched, toPost: toPost.length });
-    if (needItems.length) log({ event: cfg.mode === "post" ? "creating-stock-items" : "would-create-stock-items", client: acct.clientCode, items: needItems });
-    if (cfg.mode !== "post" || toPost.length === 0) continue;
-
-    if (needItems.length) {
-      const res = await tally.importData("All Masters", needItems.map((n) => stockItemXml(n, acct)).join(""));
-      log({ event: "stock-items-result", client: acct.clientCode, created: res.created, errors: res.errors });
-      if (res.errors) {
-        log({ event: "stopped", client: acct.clientCode, reason: "stock item creation failed", raw: res.raw.slice(0, 2000) });
-        continue;
-      }
-    }
-    for (const v of toPost) {
-      const res = await tally.importData("Vouchers", voucherXml(v, acct));
-      log({ event: res.created === 1 && !res.errors ? "posted" : "post-failed", client: acct.clientCode, key: v.key, created: res.created, errors: res.errors, vchId: res.lastVchId, raw: res.errors ? res.raw.slice(0, 2000) : undefined });
-      if (res.errors) break;
-    }
-  }
-}
-
-export const tallySyncConfigPath = (): string => path.join(ROOT, "config", "fwos-tally-sync.json");
-
-export function loadConfig(file: string): SyncConfig {
-  return JSON.parse(readFileSync(file, "utf8")) as SyncConfig;
-}
-
-async function main(): Promise<void> {
-  const args = process.argv.slice(2);
-  const flag = (name: string) => {
-    const i = args.indexOf(name);
-    return i >= 0 ? args[i + 1] : undefined;
-  };
-  const file = flag("--config") ?? tallySyncConfigPath();
-  if (!existsSync(file)) {
-    writeFileSync(file, JSON.stringify({ mode: "preview", tallyUrl: "http://localhost:9000", syncFrom: "", accounts: [] }, null, 2));
-    console.log(`Created ${file}; fill in the accounts.`);
-    return;
-  }
-  const cfg = loadConfig(file);
-  const mode = flag("--mode");
-  if (mode === "preview" || mode === "post") cfg.mode = mode;
-  await runSync(cfg);
-}
-
-if (process.argv[1] && /angelTallySync\.(ts|js|mjs)$/.test(process.argv[1])) {
-  main().catch((error) => {
-    console.error(error);
-    process.exit(1);
-  });
-}
+export const stockItemXml = (name: string, unit: string) =>
+  `<STOCKITEM NAME="${xmlEscape(name)}" ACTION="Create"><NAME.LIST><NAME>${xmlEscape(name)}</NAME></NAME.LIST><PARENT></PARENT><BASEUNITS>${xmlEscape(unit)}</BASEUNITS></STOCKITEM>`;

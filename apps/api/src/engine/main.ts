@@ -17,8 +17,8 @@
 //   hourly         the same sync outside those hours
 //   every 2 min    import new Angel statements dropped in the report folders
 //                  (contract notes, ledgers, trade reports, tax P&L)
-//   every 30 min   post new Angel trades, DP charges and fund moves to Tally
-//                  (config\fwos-tally-sync.json; preview only until mode "post")
+//   every 10 min   Tally: queue and post Angel trades, charges, fund moves and
+//                  approved bonus/split; match trades, balances and holdings
 //   every 5 sec    Trendlyne research (overview, technicals, news, events)
 //                  for stocks open in a stock window; held stocks every 6 h
 //   daily          refresh the instrument list
@@ -33,8 +33,7 @@ import { ResearchWorker } from "./research";
 import { syncAccount } from "./sync";
 import { startTradingTools } from "./tradingTools";
 import { importDirs, ReportWatcher } from "../importers/watcher";
-import { tallySyncConfigPath, loadConfig as loadTallyConfig, runSync as runTallySync } from "../tally/angelTallySync";
-import { existsSync } from "node:fs";
+import { runTallyJob } from "../tally/tallyJob";
 
 const db = new PrismaClient();
 const config = loadConfig();
@@ -113,8 +112,8 @@ async function main(): Promise<void> {
     await reports.scan();
   });
   every(60_000, "Sync", syncJob);
-  every(30 * 60_000, "Tally sync", async () => {
-    if (existsSync(tallySyncConfigPath())) await runTallySync(loadTallyConfig(tallySyncConfigPath()));
+  every(10 * 60_000, "Tally sync", async () => {
+    await runTallyJob(db, log);
   });
   every(1_000, "Order sending", async () => {
     await worker.sendQueued();
