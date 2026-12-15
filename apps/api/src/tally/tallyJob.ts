@@ -9,12 +9,13 @@
 //      Reconciliation Centre.
 // Tally is single-threaded: queries are kept light, and a company that is
 // not open in Tally is skipped.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Prisma, type PrismaClient } from "@prisma/client";
 import {
   planVouchers,
   findExisting,
+  brokerEffect,
   resolveItem,
   stockItemXml,
   tradeDays,
@@ -290,7 +291,10 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
   let balance: { date: string; angel: number; tally: number } | null = null;
   if (lastLedger) {
     const date = isoDay(lastLedger.entryDate);
-    balance = { date, angel: num(lastLedger.balance), tally: await tally.ledgerBalance(link.brokerLedger, from, date) };
+    // Tally reports only the current closing balance whatever the date asked,
+    // so wind back the broker entries dated after Angel's statement date.
+    const later = after.filter((v) => v.date > date).reduce((s, v) => s + brokerEffect(v, link.brokerLedger), 0);
+    balance = { date, angel: num(lastLedger.balance), tally: r2(balanceNow - later) };
   }
   const pending = await db.tallyPosting.findMany({ where: { tallyCompanyId: company.id, status: { in: ["PENDING", "APPROVED", "FAILED"] } }, select: { key: true } });
   const checks = matchAll({
@@ -367,7 +371,7 @@ async function syncCompany(db: PrismaClient, company: Company, log: Log): Promis
     },
     { timeout: 60_000 },
   );
-  const diffs = checks.filter((c) => c.status === "DIFFERENCE").length;
+  writeReport(account.clientCode, checks);  const diffs = checks.filter((c) => c.status === "DIFFERENCE").length;
   if (ready.length || diffs) log(`Tally sync ${company.companyName}: ${checks.length} checks, ${diffs} differences, ${ready.length} posted or tried.`);
 }
 
@@ -375,3 +379,21 @@ function addDays(iso: string, n: number): string {
   return new Date(Date.parse(`${iso}T00:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
 }
 
+/** Daily file of every check, for the records: Reports\Tally Reconciliation\fwos-tally-recon-<code>-yyyymmdd.csv. */
+function writeReport(clientCode: string, checks: ReturnType<typeof matchAll>): void {
+  try {
+    const dir = path.join(ROOT, "Reports", "Tally Reconciliation");
+    mkdirSync(dir, { recursive: true });
+    const q = (s: unknown) => `"${String(s ?? "").replace(/"/g, '""')}"`;
+    const rows = [
+      "Status,Area,Date,Item,Angel,Tally,Difference,Why",
+      ...checks
+        .slice()
+        .sort((a, b) => (a.status === b.status ? (a.date ?? "").localeCompare(b.date ?? "") : a.status === "DIFFERENCE" ? -1 : b.status === "DIFFERENCE" ? 1 : a.status.localeCompare(b.status)))
+        .map((c) => [c.status, c.area, c.date, c.label, c.angelValue, c.tallyValue, c.difference, c.reason].map(q).join(",")),
+    ];
+    writeFileSync(path.join(dir, `fwos-tally-recon-${clientCode.toLowerCase()}-${istToday().date.replace(/-/g, "")}.csv`), rows.join("\r\n"), "utf8");
+  } catch {
+    // The report is a convenience copy; the portal has the same checks.
+  }
+}

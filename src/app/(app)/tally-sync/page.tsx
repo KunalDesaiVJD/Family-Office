@@ -125,7 +125,7 @@ function postingColumns(canAct: boolean): DataTableColumn<TallyPostingRow>[] {
   ];
 }
 
-function CompanyCard({ c, pending, diffs }: { c: TallyLinkedCompany; pending: number; diffs: number }) {
+function CompanyCard({ c, pending, diffs, balanceCheck }: { c: TallyLinkedCompany; pending: number; diffs: number; balanceCheck?: TallyCheckRow }) {
   const balanceGap = c.angelBalance !== null && c.brokerBalanceOnAngelDate !== null ? c.brokerBalanceOnAngelDate - c.angelBalance : null;
   return (
     <Card
@@ -142,8 +142,9 @@ function CompanyCard({ c, pending, diffs }: { c: TallyLinkedCompany; pending: nu
           <div className="text-xs text-muted">Tally {c.brokerLedger} on that date</div>
           <div className="text-lg font-semibold tabular-nums text-ink">{drcr(c.brokerBalanceOnAngelDate)}</div>
           {balanceGap !== null ? (
-            <div className={`text-xs ${Math.abs(balanceGap) <= 2 ? "text-emerald-600" : "text-red-600"}`}>
-              {Math.abs(balanceGap) <= 2 ? "Matched" : `Difference ${formatINR(balanceGap)}`}
+            <div className={`text-xs ${balanceCheck?.status === "matched" ? "text-emerald-600" : balanceCheck?.status === "waiting" ? "text-amber-600" : "text-red-600"}`}>
+              {balanceCheck?.status === "matched" ? "Matched" : `Difference ${formatINR(balanceGap)}`}
+              {balanceCheck && balanceCheck.status !== "matched" && balanceCheck.reason ? <span className="block text-muted">{balanceCheck.reason}</span> : null}
             </div>
           ) : null}
         </div>
@@ -241,6 +242,7 @@ export default async function TallySyncPage({ searchParams }: { searchParams: Pr
             c={c}
             pending={open.filter((p) => p.tallyCompanyId === c.id && p.status === "pending" && p.kind !== "bonus" && p.kind !== "split").length}
             diffs={diffs.filter((d) => d.tallyCompanyId === c.id).length}
+            balanceCheck={checks.find((k) => k.tallyCompanyId === c.id && k.area === "BALANCE")}
           />
         ))
       )}

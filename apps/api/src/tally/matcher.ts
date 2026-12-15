@@ -75,9 +75,9 @@ export function matchAll(input: MatchInput): Check[] {
     } else if (a) {
       status = "DIFFERENCE";
       reason = input.pendingKeys.has(key) ? "Not in Tally yet: waiting to be posted (approve it below)." : "Not in Tally.";
-    } else if (waitingFor(date)) {
+    } else if (waitingFor(date) || date === input.angelDataTo) {
       status = "WAITING";
-      reason = "Angel's contract note or trade report for this day has not arrived yet.";
+      reason = date === input.angelDataTo ? "Angel's statements were downloaded on this day, before its trades were billed; the next statement will show them." : "Angel's contract note or trade report for this day has not arrived yet.";
     } else {
       status = "DIFFERENCE";
       reason = "In Tally but Angel shows no trades that day.";
@@ -156,8 +156,7 @@ export function matchAll(input: MatchInput): Check[] {
       angelValue: angel,
       tallyValue: t,
       difference: diff,
-      status: Math.abs(diff) <= 10 ? "MATCHED" : "DIFFERENCE",
-      reason: Math.abs(diff) <= 10 ? "Matched (rounding of rupee entries only)." : explainBalance(diff, checks),
+      ...balanceStatus(diff, date, checks),
     });
   }
 
@@ -192,6 +191,16 @@ export function matchAll(input: MatchInput): Check[] {
     }
   }
   return checks;
+}
+
+function balanceStatus(diff: number, date: string, checks: Check[]): { status: CheckStatus; reason: string } {
+  if (Math.abs(diff) <= 10) return { status: "MATCHED", reason: "Matched (rounding of rupee entries only)." };
+  // Entries Tally has up to that date that Angel's statement does not show yet.
+  const waiting = checks.filter((c) => c.status === "WAITING" && c.date !== null && c.date <= date && c.area !== "HOLDING");
+  const wait = r2(waiting.reduce((s, c) => s + (c.tallyValue ?? 0), 0));
+  if (waiting.length && Math.abs(diff - wait) <= 10)
+    return { status: "WAITING", reason: `Explained by ${waiting.map((c) => c.label).join(", ")}, not yet in Angel's statement.` };
+  return { status: "DIFFERENCE", reason: explainBalance(diff - wait, checks) };
 }
 
 function explainBalance(diff: number, checks: Check[]): string {
