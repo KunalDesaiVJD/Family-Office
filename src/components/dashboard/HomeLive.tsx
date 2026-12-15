@@ -9,7 +9,7 @@ import { Icon, type IconName } from "@/components/icons";
 import { FlashPrice } from "@/components/trading/terminal/FlashPrice";
 import { pct, signed, tone } from "@/components/trading/terminal/format";
 import { ROUTES } from "@/config/routes";
-import { formatCompactINR, formatINR } from "@/lib/format";
+import { formatCompactINR } from "@/lib/format";
 import { useLive } from "@/lib/live/LiveProvider";
 import { applyTick, type LiveTick } from "@/lib/market/smartStream";
 import type { HoldingView, QuoteView, WatchItemView } from "@/server/data/market";
@@ -143,16 +143,15 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
         <h1 className="text-display-sm font-semibold text-ink sm:text-display">Family wealth</h1>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Hero */}
-        <section className="relative overflow-hidden rounded-xl3 bg-gradient-to-br from-[#13284c] via-[#1e40af] to-[#0f766e] p-6 text-white shadow-float sm:p-8">
+        <section className="relative overflow-hidden rounded-xl3 bg-gradient-to-br from-[#13284c] via-[#1e40af] to-[#0f766e] p-5 text-white shadow-float sm:p-6">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" aria-hidden />
           <p className="text-[13px] font-medium text-white/70">Family value</p>
           <p className="mt-2 text-[40px] font-semibold leading-[44px] tracking-[-0.03em] tabular-nums sm:text-[52px] sm:leading-[56px]">
             {formatCompactINR(value)}
           </p>
-          <p className="mt-1 text-sm tabular-nums text-white/70">{formatINR(value)}</p>
-          <div className="mt-5 flex flex-wrap gap-2 text-[13px] font-semibold tabular-nums">
+          <div className="mt-4 flex flex-wrap gap-2 text-[13px] font-semibold tabular-nums">
             <span className={`rounded-full px-3 py-1 ${day >= 0 ? "bg-emerald-400/20 text-emerald-200" : "bg-red-400/20 text-red-200"}`}>
               Today {signed(day)} {dayBase > 0 ? `(${pct((day / dayBase) * 100)})` : ""}
             </span>
@@ -164,7 +163,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
             {holdings.length ? "Holdings at live Angel prices plus Angel cash." : "Listed equity plus Angel cash from the last sync."}
           </p>
 
-          <div className="mt-6 grid grid-cols-4 gap-2 sm:max-w-md">
+          <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-md">
             {actions.map((a) => (
               <Link key={a.href} href={a.href} className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-[12px] font-medium text-white transition hover:bg-white/15 active:scale-[0.97]">
                 <Icon name={a.icon} size={20} />
