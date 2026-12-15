@@ -117,7 +117,7 @@ export class TallyClient {
     }));
   }
 
-  /** A ledger's closing balance on `asOf`; positive = debit (the party owes us). */
+  /** A ledger's current closing balance (Tally ignores the date range here); positive = debit (the party owes us). */
   async ledgerBalance(name: string, from: string, asOf: string): Promise<number> {
     const xml = await this.post(
       `<ENVELOPE><HEADER><VERSION>1</VERSION><TALLYREQUEST>Export</TALLYREQUEST><TYPE>Collection</TYPE><ID>FwosLed</ID></HEADER><BODY><DESC><STATICVARIABLES><SVEXPORTFORMAT>$$SysName:XML</SVEXPORTFORMAT><SVFROMDATE>${tallyDate(from)}</SVFROMDATE><SVTODATE>${tallyDate(asOf)}</SVTODATE><SVCURRENTCOMPANY>${xmlEscape(this.company)}</SVCURRENTCOMPANY></STATICVARIABLES><TDL><TDLMESSAGE><COLLECTION NAME="FwosLed" ISMODIFY="No"><TYPE>Ledger</TYPE><FETCH>NAME,CLOSINGBALANCE</FETCH><FILTERS>FwosIsName</FILTERS></COLLECTION><SYSTEM TYPE="Formulae" NAME="FwosIsName">$Name = "${xmlEscape(name)}"</SYSTEM></TDLMESSAGE></TDL></DESC></BODY></ENVELOPE>`,

@@ -160,4 +160,12 @@ describe("Angel against Tally matching", () => {
     expect(h.status).toBe("DIFFERENCE");
     expect(h.reason).toContain("1:1 bonus");
   });
+
+  it("waits on a trade the statement day has not billed, and explains the balance with it", () => {
+    const cgcl = tv({ date: "2026-12-02", number: "131", lines: [{ ledger: "Share Investments", amount: -43302 }, { ledger: "Broker Ledger", amount: 43302 }] });
+    const checks = matchAll({ ...base, tally: [dayVch, cgcl], balance: { date: "2026-12-02", angel: 47401.22, tally: 47401.22 - 43302 } });
+    expect(checks.find((c) => c.key === "X10001:2026-12-02:TRADES")!.status).toBe("WAITING");
+    const bal = checks.find((c) => c.area === "BALANCE")!;
+    expect(bal.status).toBe("WAITING");
+  });
 });
