@@ -29,11 +29,12 @@ interface Wanted {
   token: string;
 }
 
-/** Every instrument someone may be looking at: indices, watchlists, holdings, positions, open orders and open charts. */
+/** Every instrument someone may be looking at: indices, watchlists, price alerts, holdings, positions, open orders and open charts. */
 async function wantedInstruments(db: PrismaClient): Promise<Wanted[]> {
   const since = new Date(Date.now() - 36 * 3_600_000);
-  const [watch, holdings, positions, orders, charts] = await Promise.all([
+  const [watch, alerts, holdings, positions, orders, charts] = await Promise.all([
     db.watchlistItem.findMany({ select: { exchange: true, token: true } }),
+    db.priceAlert.findMany({ where: { status: "ACTIVE" }, select: { exchange: true, token: true } }),
     db.holdingSnapshot.findMany({
       where: { asOf: { gte: since }, externalId: { not: null } },
       select: { externalId: true, instrument: { select: { exchange: true } } },
@@ -55,6 +56,7 @@ async function wantedInstruments(db: PrismaClient): Promise<Wanted[]> {
   const all: Wanted[] = [
     ...INDEX_INSTRUMENTS,
     ...watch,
+    ...alerts,
     ...holdings.map((h) => ({ exchange: h.instrument.exchange || "NSE", token: h.externalId! })),
     ...positionTokens,
     ...orders.map((o) => ({ exchange: o.exchange ?? "", token: o.symbolToken! })),

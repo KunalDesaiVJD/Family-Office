@@ -6,6 +6,7 @@
 // Schedule (India time):
 //   every second   send approved orders, and cancellations (passing failures
 //                  retry for up to a minute)
+//   every second   check price alerts against live prices (notify only)
 //   every 3 sec    confirm orders whose reply from Angel was lost
 //   every 3 sec    track open orders until executed, rejected or cancelled
 //   live           ticks from Angel's SmartStream WebSocket for watched, held

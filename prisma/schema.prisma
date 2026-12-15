@@ -437,6 +437,7 @@ model Tenant {
   brokerDividends          BrokerDividend[]
   watchlistItems           WatchlistItem[]
   watchlists               Watchlist[]
+  priceAlerts              PriceAlert[]
   brokerApiProfiles        BrokerApiProfile[]
 
   @@index([slug])
@@ -467,6 +468,7 @@ model User {
   permissionGrants PermissionGrant[]
   watchlistItems   WatchlistItem[]
   watchlists       Watchlist[]
+  priceAlerts      PriceAlert[]
 
   @@unique([tenantId, email])
   @@index([tenantId])
@@ -699,6 +701,45 @@ model WatchlistItem {
   @@unique([watchlistId, exchange, token])
   @@index([tenantId])
   @@index([userId])
+}
+
+enum AlertCondition {
+  ABOVE
+  BELOW
+}
+
+enum AlertStatus {
+  ACTIVE
+  TRIGGERED
+  CANCELLED
+}
+
+// A price alert: the office PC checks live prices every second and marks the
+// alert TRIGGERED once the price crosses the level. Alerts only notify; they
+// never place an order.
+model PriceAlert {
+  id             String         @id @default(cuid())
+  tenantId       String
+  tenant         Tenant         @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  exchange       String
+  token          String
+  symbol         String
+  name           String
+  condition      AlertCondition
+  price          Decimal        @db.Decimal(18, 4)
+  note           String         @default("")
+  status         AlertStatus    @default(ACTIVE)
+  triggeredAt    DateTime?
+  triggeredPrice Decimal?       @db.Decimal(18, 4)
+  // When the user saw the triggered alert (toast closed or alerts page opened).
+  seenAt         DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([status])
+  @@index([tenantId, userId])
 }
 
 // Latest market quote per instrument, written by the office PC's Angel engine

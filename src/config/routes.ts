@@ -14,6 +14,7 @@ export const ROUTES = {
   gtt: "/broker-hub/gtt",
   baskets: "/broker-hub/baskets",
   killSwitch: "/broker-hub/kill-switch",
+  alerts: "/broker-hub/alerts",
   stockView: "/broker-hub/stock",
   ledger: "/broker-hub/ledger",
   orders: "/broker-hub/orders",

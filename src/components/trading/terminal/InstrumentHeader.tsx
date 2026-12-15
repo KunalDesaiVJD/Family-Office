@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { ROUTES } from "@/config/routes";
 import type { QuoteView } from "@/server/data/market";
 import { FlashPrice } from "./FlashPrice";
 import { pct, price, signed, tone } from "./format";
@@ -33,6 +36,15 @@ export function InstrumentHeader({
         <div className="flex items-center gap-2">
           <h2 className="truncate text-xl font-semibold tracking-[-0.015em] text-ink">{symbol}</h2>
           <span className="rounded-md bg-slate-900/[0.05] px-1.5 py-0.5 text-[11px] font-semibold text-muted">{exchange}</span>
+          {quote?.token && (
+            <Link
+              href={`${ROUTES.alerts}?x=${encodeURIComponent(quote.exchange)}&t=${encodeURIComponent(quote.token)}`}
+              className="rounded-md px-1.5 py-0.5 text-[11px] font-semibold text-brand-blue ring-1 ring-brand-blue/30 hover:bg-brand-blue/10"
+              title="Set a price alert"
+            >
+              Alert
+            </Link>
+          )}
         </div>
         <div className="truncate text-[13px] text-muted">{name}</div>
       </div>

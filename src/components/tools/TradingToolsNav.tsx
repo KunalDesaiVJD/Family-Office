@@ -8,6 +8,7 @@ const TOOLS = [
   { href: ROUTES.optionChain, label: "Option Chain" },
   { href: ROUTES.marketMovers, label: "F&O Movers" },
   { href: ROUTES.gtt, label: "GTT Orders" },
+  { href: ROUTES.alerts, label: "Price Alerts" },
   { href: ROUTES.baskets, label: "Baskets" },
   { href: ROUTES.killSwitch, label: "Kill Switch" },
 ] as const;

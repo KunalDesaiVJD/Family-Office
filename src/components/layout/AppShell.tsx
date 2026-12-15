@@ -5,6 +5,7 @@ import { Sidebar } from "./Sidebar";
 import { Topbar } from "./Topbar";
 import { MobileTabBar } from "./MobileTabBar";
 import { CommandPalette } from "./CommandPalette";
+import { AlertToaster } from "@/components/alerts/AlertToaster";
 
 interface AppShellProps {
   children: ReactNode;
@@ -32,6 +33,7 @@ export function AppShell({ children }: AppShellProps) {
 
       <MobileTabBar onMoreClick={() => setMobileOpen(true)} />
       <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} />
+      <AlertToaster />
     </div>
   );
 }
