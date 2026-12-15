@@ -106,3 +106,17 @@ Planner in `src/lib/tax/harvest.ts` (pure, tested in `tests/harvest.test.ts`); d
 - "Sell today" sends a `TAX_HARVEST_SELL` basket through the normal order checks and saves a
   `TAX_HARVEST_BUYBACK` draft basket (`notBefore` = 09:15 IST next weekday). The buy-back buys
   the filled sell quantity at the latest LTP plus 0.2%, limit orders only.
+
+### Harvesting v2 (15 Dec 2026)
+
+- Starting point per account: Angel's tax P&L statement for the year (`BrokerOpenHolding`,
+  parsed from "Open Holdings as of" + "Qty Breakup": long/short-term quantity and unrealised
+  P&L by Angel's depository FIFO since 2010, grandfathered cost included). Realised STCG/LTCG
+  come from the statement summary. Every delivery trade after the statement date is replayed
+  FIFO on top. Accounts without a statement use our books. The engine backfills open holdings
+  for statements imported earlier on its next folder scan.
+- Quantities are matched to Angel's live holdings where the account is connected; accounts not
+  connected are planned but marked "plan only" (no orders).
+- `HarvestProfile` per taxpayer: surcharge band, short/long-term losses brought forward, gains
+  outside these accounts. 31 March view, what-if simulator (`simulateSale`) and CSV export
+  (`/tax-centre/harvesting/export`).

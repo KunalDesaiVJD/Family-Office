@@ -46,7 +46,7 @@ export default async function HarvestingPage({ searchParams }: { searchParams: P
             <HarvestSettingsForm settings={settings} />
           </Card>
 
-          <HarvestClient plan={data.plan} buybacks={data.buybacks} query={query} />
+          <HarvestClient plan={data.plan} buybacks={data.buybacks} sources={data.sources} query={query} />
         </>
       )}
 

@@ -1,7 +1,7 @@
 // Angel "client tax P&L statement" (<code>-client-taxpnl-statement-*.xlsx).
 // Sheets: Summary, Equity trade details, Derivatives trade details, Non trade
 // charges, Dividend report. Takes plain cell values so it stays pure.
-import type { ParsedDividend, ParsedRealisedRow, ParsedTaxPnl } from "./types";
+import type { ParsedDividend, ParsedOpenHolding, ParsedRealisedRow, ParsedTaxPnl } from "./types";
 import { dmyToIso, financialYearOf, num0, round2, toNumber } from "./text";
 
 export interface SheetRows {
@@ -142,6 +142,82 @@ function dividends(sheet: SheetRows): ParsedDividend[] {
   return out;
 }
 
+/**
+ * "Open Holdings as of dd/mm/yyyy" (quantity, cost, closing rate, short- and
+ * long-term unrealised P&L) joined with "Qty Breakup" (long- and short-term
+ * quantity) by ISIN or scrip name.
+ */
+export function openHoldingRows(sheet: SheetRows): ParsedOpenHolding[] {
+  const byKey = new Map<string, ParsedOpenHolding>();
+  const breakup = new Map<string, { lt: number; st: number }>();
+  let section = "";
+  let asOf = "";
+  let header: string[] | null = null;
+  for (const raw of sheet.rows) {
+    const row = clean(raw);
+    const present = filled(row);
+    if (present.length === 0) {
+      header = null;
+      continue;
+    }
+    if (/^(sub\s*)?total$/i.test(present[0])) {
+      header = null;
+      continue;
+    }
+    if (/^ISIN$/i.test(row[0] ?? "") && present.length >= 4) {
+      header = row;
+      continue;
+    }
+    if (!header) {
+      if (new Set(present).size === 1) {
+        section = present[0];
+        const m = /open holdings? as (?:of|on)\s+(\d{1,2}[/-]\d{1,2}[/-]\d{4})/i.exec(section);
+        if (m) asOf = dmyToIso(m[1]) ?? asOf;
+      }
+      continue;
+    }
+    const rec: Record<string, string> = {};
+    header.forEach((h, i) => {
+      if (h) rec[h] = row[i] ?? "";
+    });
+    const symbol = find(rec, /^Scrip Name$/i, /^Scrip Symbol$/i);
+    if (!symbol) continue;
+    const isin = find(rec, /^ISIN$/i) || undefined;
+    const key = isin ?? symbol;
+    if (/open holding/i.test(section)) {
+      byKey.set(key, {
+        asOf,
+        isin,
+        symbol,
+        quantity: Math.abs(num0(find(rec, /^Quantity$/i, /^Qty$/i))),
+        avgBuyPrice: num0(find(rec, /Avg Buy Price/i)),
+        buyValue: num0(find(rec, /^Buy Value$/i)),
+        closingRate: num0(find(rec, /Closing rate/i, /Closing price/i)),
+        stUnrealised: num0(find(rec, /Short term Unrealised/i)),
+        ltUnrealised: num0(find(rec, /Long term Unrealised/i)),
+        ltQty: 0,
+        stQty: 0,
+      });
+    } else if (/qty breakup/i.test(section)) {
+      breakup.set(key, { lt: num0(find(rec, /Long term quantity/i)), st: num0(find(rec, /Short term quantity/i)) });
+    }
+  }
+  const out: ParsedOpenHolding[] = [];
+  for (const [key, h] of byKey) {
+    const b = breakup.get(key);
+    if (b) {
+      h.ltQty = b.lt;
+      h.stQty = b.st;
+    } else {
+      // No breakup: the side with unrealised P&L tells which bucket the shares are in.
+      h.ltQty = h.ltUnrealised !== 0 && h.stUnrealised === 0 ? h.quantity : 0;
+      h.stQty = h.quantity - h.ltQty;
+    }
+    if (h.quantity > 0) out.push(h);
+  }
+  return out;
+}
+
 export function parseTaxPnl(sheets: SheetRows[]): ParsedTaxPnl {
   const summarySheet = sheets.find((s) => /summary/i.test(s.name)) ?? sheets.find(hasClientId) ?? sheets[0];
   const info: Record<string, string> = {};
@@ -156,8 +232,10 @@ export function parseTaxPnl(sheets: SheetRows[]): ParsedTaxPnl {
   }
   const realised: ParsedRealisedRow[] = [];
   let divs: ParsedDividend[] = [];
+  const openHoldings: ParsedOpenHolding[] = [];
   for (const sheet of sheets) {
     if (isTradeSheet(sheet)) realised.push(...realisedRows(sheet));
+    if (/equity/i.test(sheet.name) && isTradeSheet(sheet)) openHoldings.push(...openHoldingRows(sheet));
     if (/dividend/i.test(sheet.name)) divs = dividends(sheet);
   }
   const fy = (info["Financial Year"] ?? "").trim();
@@ -173,5 +251,6 @@ export function parseTaxPnl(sheets: SheetRows[]): ParsedTaxPnl {
     summary,
     realised,
     dividends: divs,
+    openHoldings: openHoldings.map((h) => ({ ...h, asOf: h.asOf || (dmyToIso(info["To Date"] ?? "") ?? "") })),
   };
 }
