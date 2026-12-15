@@ -37,6 +37,8 @@ const statementCols: DataTableColumn<BrokerPnlStatementRow>[] = [
   { key: "charges", header: "Charges", align: "right", render: (_v, r) => money(r.charges) },
   { key: "dividends", header: "Dividends", align: "right", render: (_v, r) => money(r.dividends) },
   { key: "taxable", header: "Taxable P&L", align: "right", render: (_v, r) => <span className="font-semibold">{money(r.taxable)}</span> },
+  { key: "stUnrealised", header: "Unrealised ST", align: "right", render: (_v, r) => money(r.stUnrealised) },
+  { key: "ltUnrealised", header: "Unrealised LT", align: "right", render: (_v, r) => money(r.ltUnrealised) },
 ];
 
 const realisedCols: DataTableColumn<BrokerRealisedRow>[] = [
@@ -105,12 +107,18 @@ export function BrokerPnlPanel({ statements, realised, dividends }: Props) {
         {filters}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <MetricCard label="Short Term (STCG)" value={formatCompactINR(total("stcg"))} tone={total("stcg") < 0 ? "negative" : "positive"} icon={<Icon name="tax" size={18} />} />
         <MetricCard label="Long Term (LTCG)" value={formatCompactINR(total("ltcg"))} tone={total("ltcg") < 0 ? "negative" : "positive"} icon={<Icon name="tax" size={18} />} />
         <MetricCard label="Intraday" value={formatCompactINR(total("intraday"))} sublabel="Speculative" />
         <MetricCard label="F&O" value={formatCompactINR(total("futures") + total("options"))} sublabel="Business income" />
         <MetricCard label="Dividends" value={formatCompactINR(total("dividends"))} icon={<Icon name="cash" size={18} />} />
+        <MetricCard
+          label="Unrealised (open holdings)"
+          value={formatCompactINR(total("stUnrealised") + total("ltUnrealised"))}
+          tone={total("stUnrealised") + total("ltUnrealised") < 0 ? "negative" : "positive"}
+          sublabel={`ST ${formatCompactINR(total("stUnrealised"))} · LT ${formatCompactINR(total("ltUnrealised"))} · as on statement date`}
+        />
       </div>
 
       <Card title="By Account" description="Totals as printed on each account's latest Angel tax P&L statement." padded={false}>

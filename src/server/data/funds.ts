@@ -48,6 +48,7 @@ export async function getFundsPositions(transfers: readonly FundTransfer[]): Pro
     .map((a) => ({
       brokerAccountId: a.id,
       recordedAvailable: netReportedTransfers(transfers, a.id),
-      brokerAvailable: a.lastSyncedAt ? a.cashBalance : null,
+      // Live getRMS cash only; a statement's ledger balance is shown separately, never checked against.
+      brokerAvailable: a.lastSyncedAt && a.valuationSource !== "statement" ? a.cashBalance : null,
     }));
 }

@@ -26,6 +26,7 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
   const pnlPct = invested ? (pnl / invested) * 100 : 0;
   const dayBase = current - day;
 
+  const statementAsOf = holdings.filter((h) => h.source === "statement").map((h) => h.asOf ?? "").sort().at(-1) ?? "";
   return (
     <>
       <section className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4" aria-label="Summary">
@@ -45,7 +46,15 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
 
       <Card
         title="Holdings"
-        description={holdings.length ? `${holdings.length} ${holdings.length === 1 ? "share" : "shares"} · live prices from Angel` : undefined}
+        description={
+          holdings.length
+            ? `${holdings.length} ${holdings.length === 1 ? "share" : "shares"} · ${
+                statementAsOf
+                  ? `as on ${new Date(`${statementAsOf}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })} (Angel statement, closing rate)${holdings.some((h) => h.source !== "statement") ? "; other accounts at live prices" : ""}`
+                  : "live prices from Angel"
+              }`
+            : undefined
+        }
         padded={false}
       >
         {holdings.length === 0 ? (

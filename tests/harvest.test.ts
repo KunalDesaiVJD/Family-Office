@@ -29,11 +29,11 @@ describe("capitalGainsTax", () => {
 });
 
 describe("roundTripCharges", () => {
-  it("includes STT on both legs and stays near 0.23% of value", () => {
+  it("includes STT and Angel's uncapped 0.1% brokerage on both legs (about 0.48% of value)", () => {
     const c = roundTripCharges(100_000);
     expect(c.stt).toBe(200);
-    expect(c.total).toBeGreaterThan(200);
-    expect(c.total).toBeLessThan(320);
+    expect(c.total).toBeGreaterThan(450);
+    expect(c.total).toBeLessThan(520);
   });
 });
 

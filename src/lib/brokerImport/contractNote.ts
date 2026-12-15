@@ -11,22 +11,40 @@ export function isContractNote(text: string): boolean {
 const EXCH = "(NSE|BSE|MCX|NCDEX|MSEI)";
 const key = (s: string) => s.toUpperCase().replace(/[^A-Z]/g, "");
 
-function obligationFrom(exchange: string, n: number[]): ParsedObligation | null {
-  const base = { exchange, payInPayOut: n[0], stt: n[1], taxableValue: n[2] };
-  if (n.length >= 11) {
-    return { ...base, cgst: n[3], sgst: n[4], igst: n[5], exchangeCharges: n[6], sebiFees: n[7], stampDuty: n[8], ipfCharges: n[9], otherCharges: n[10] };
-  }
-  if (n.length === 10) {
-    return { ...base, cgst: n[3], sgst: n[4], igst: 0, exchangeCharges: n[5], sebiFees: n[6], stampDuty: n[7], ipfCharges: n[8], otherCharges: n[9] };
-  }
-  if (n.length === 9) {
-    return { ...base, cgst: 0, sgst: 0, igst: n[3], exchangeCharges: n[4], sebiFees: n[5], stampDuty: n[6], ipfCharges: n[7], otherCharges: n[8] };
-  }
-  return null;
-}
-
 const levies = (o: ParsedObligation) =>
   o.stt + o.cgst + o.sgst + o.igst + o.exchangeCharges + o.sebiFees + o.stampDuty + o.ipfCharges + o.otherCharges;
+
+/**
+ * One "Obligation Details" row. Angel prints Pay In/Pay Out, STT, taxable
+ * value, then CGST and SGST (intra-state) or IGST, exchange transaction
+ * charges, SEBI fees, stamp duty, IPF, other charges and, on current notes,
+ * the net amount. The layout is chosen so the levies add up to that net
+ * amount (net = pay-in/pay-out less every levy); a column count alone is
+ * ambiguous (11 numbers is CGST+SGST with the net amount, or CGST+SGST+IGST
+ * without it).
+ */
+function obligationFrom(exchange: string, n: number[]): ParsedObligation | null {
+  const base = { exchange, payInPayOut: n[0], stt: n[1], taxableValue: n[2] };
+  const layouts: ((v: number[]) => ParsedObligation)[] = [];
+  const cs = (v: number[]): ParsedObligation => ({ ...base, cgst: v[3], sgst: v[4], igst: 0, exchangeCharges: v[5], sebiFees: v[6], stampDuty: v[7], ipfCharges: v[8], otherCharges: v[9] });
+  const csi = (v: number[]): ParsedObligation => ({ ...base, cgst: v[3], sgst: v[4], igst: v[5], exchangeCharges: v[6], sebiFees: v[7], stampDuty: v[8], ipfCharges: v[9], otherCharges: v[10] });
+  const ig = (v: number[]): ParsedObligation => ({ ...base, cgst: 0, sgst: 0, igst: v[3], exchangeCharges: v[4], sebiFees: v[5], stampDuty: v[6], ipfCharges: v[7], otherCharges: v[8] });
+  // With the net amount last: try each layout and keep the one that adds up.
+  const net = n[n.length - 1];
+  const addsUp = (o: ParsedObligation) => Math.abs(o.payInPayOut - levies(o) - net) <= 0.05;
+  if (n.length === 11) layouts.push(cs);
+  if (n.length === 12) layouts.push(csi);
+  if (n.length === 10) layouts.push(ig);
+  for (const make of layouts) {
+    const o = make(n);
+    if (addsUp(o)) return o;
+  }
+  // Without the net amount.
+  if (n.length >= 11) return csi(n);
+  if (n.length === 10) return cs(n);
+  if (n.length === 9) return ig(n);
+  return null;
+}
 
 function productOf(flag: string, segment: string): string {
   if (/FO|F&O|FUT|OPT|DERIV|COMM|CURR|CD/i.test(segment)) return "FNO";

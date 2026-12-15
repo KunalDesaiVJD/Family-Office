@@ -54,10 +54,14 @@ export interface ChargeRates {
   dpPerSell: number;
 }
 
+// Checked against 1,715 delivery orders in the family's 2026-27 contract
+// notes (Reports\fwos-angel-charges-reference-20261215.md): Angel charged
+// 0.1% of the order value with no Rs 20 cap and no minimum (one account,
+// R79424, pays 0.2%); exchange charges were 0.00307% on NSE.
 export const ANGEL_DELIVERY_CHARGES: ChargeRates = {
   brokeragePct: 0.001,
-  brokerageMax: 20,
-  brokerageMin: 5,
+  brokerageMax: Number.MAX_SAFE_INTEGER,
+  brokerageMin: 0,
   sttPct: 0.001,
   exchangePct: 0.0000307,
   sebiPct: 0.000001,

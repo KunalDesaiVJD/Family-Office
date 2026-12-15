@@ -3,18 +3,27 @@ import "server-only";
 import { getDb } from "../db";
 import { withTenant } from "../tenant";
 import { day, lower, num } from "./mappers";
+import { getStatementBook } from "./statementBook";
 import type { FamilyMember, LegalEntity, PanRecord } from "@/types";
 
 export function listFamilyMembers(): Promise<FamilyMember[]> {
   return withTenant([], async (tenantId) => {
-    const rows = await getDb().familyMember.findMany({
-      where: { tenantId },
-      orderBy: { name: "asc" },
-      include: {
-        panProfile: { include: { legalEntities: { select: { id: true } } } },
-        brokerAccounts: { select: { equityValue: true, cashBalance: true } },
-      },
-    });
+    const [rows, book] = await Promise.all([
+      getDb().familyMember.findMany({
+        where: { tenantId },
+        orderBy: { name: "asc" },
+        include: {
+          panProfile: { include: { legalEntities: { select: { id: true } } } },
+          brokerAccounts: { select: { id: true, equityValue: true, cashBalance: true } },
+        },
+      }),
+      getStatementBook(tenantId).catch(() => new Map()),
+    ]);
+    // Accounts without a live sync since Angel's latest statement are valued from the statement.
+    const accountValue = (a: { id: string; equityValue: Parameters<typeof num>[0]; cashBalance: Parameters<typeof num>[0] }) => {
+      const st = book.get(a.id);
+      return st?.inUse ? st.equity + st.cash : num(a.equityValue) + num(a.cashBalance);
+    };
     return rows.map((m) => ({
       id: m.id,
       tenantId: m.tenantId,
@@ -26,7 +35,7 @@ export function listFamilyMembers(): Promise<FamilyMember[]> {
       // Listed equity plus Angel cash from the last sync; a hand-entered figure
       // is used only for members with no broker account.
       netWorth: m.brokerAccounts.length
-        ? m.brokerAccounts.reduce((t, a) => t + num(a.equityValue) + num(a.cashBalance), 0)
+        ? m.brokerAccounts.reduce((t, a) => t + accountValue(a), 0)
         : num(m.netWorth),
       status: lower(m.status),
       joinedAt: day(m.joinedAt),

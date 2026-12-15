@@ -18,6 +18,7 @@ import type {
 import { getDb } from "../db";
 import { getCurrentTenantId } from "../tenant";
 import { iso, num } from "./mappers";
+import { latestAccountHoldings } from "./accountHoldings";
 import { getBrokerTrades } from "./brokerStatements";
 
 export interface PortfolioData {
@@ -156,25 +157,15 @@ async function buildPortfolioData(tenantId: string): Promise<PortfolioData> {
 }
 
 async function latestSnapshots(tenantId: string) {
-  const db = getDb();
-  const latest = await db.holdingSnapshot.groupBy({
-    by: ["brokerAccountId"],
-    where: { tenantId },
-    _max: { asOf: true },
-  });
-  if (latest.length === 0) return [];
-  const rows = await db.holdingSnapshot.findMany({
-    where: { tenantId, OR: latest.map((l) => ({ brokerAccountId: l.brokerAccountId, asOf: l._max.asOf ?? undefined })) },
-    include: { instrument: true, brokerAccount: { select: { clientCode: true, ownerName: true } } },
-  });
-  return rows.map((r) => ({
+  // Live snapshot or, for accounts without a live login, Angel's latest statement.
+  return (await latestAccountHoldings(tenantId)).map((r) => ({
     brokerAccountId: r.brokerAccountId,
-    clientCode: r.brokerAccount.clientCode,
-    accountOwner: r.brokerAccount.ownerName,
-    isin: r.instrument.isin,
-    symbol: r.instrument.symbol,
-    quantity: num(r.quantity),
-    ltp: num(r.ltp),
+    clientCode: r.clientCode,
+    accountOwner: r.accountOwner,
+    isin: r.isin,
+    symbol: r.symbol,
+    quantity: r.quantity,
+    ltp: r.ltp,
   }));
 }
 

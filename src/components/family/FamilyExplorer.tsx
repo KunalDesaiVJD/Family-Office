@@ -307,7 +307,11 @@ export function FamilyExplorer({ data, initialScope }: { data: FamilyExplorerDat
             <button key={a.id} type="button" onClick={() => choose({ kind: "account", id: a.id })} className={`${rowCls(isOn({ kind: "account", id: a.id }))} pl-7`} aria-current={isOn({ kind: "account", id: a.id })}>
               <span className="text-[13px]">
                 Angel {a.clientCode}
-                {!a.live && <span className="ml-1 text-xs text-muted">(not synced)</span>}
+                {a.statementAsOf ? (
+                  <span className="ml-1 text-xs text-amber-600">(statement {new Date(`${a.statementAsOf}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", timeZone: "UTC" })})</span>
+                ) : (
+                  !a.live && <span className="ml-1 text-xs text-muted">(not synced)</span>
+                )}
               </span>
               <span className="text-[13px] tabular-nums">{formatINR(accountValue(a.id, a.cash))}</span>
             </button>

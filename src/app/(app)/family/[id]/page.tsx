@@ -55,7 +55,11 @@ export default async function MemberPage({ params }: { params: Promise<{ id: str
                   <span className="block text-[15px] font-semibold text-ink">{a.clientCode}</span>
                   <span className="block text-xs text-muted">
                     {a.demat?.boId ? `Demat ${a.demat.boId} · ` : ""}
-                    {a.lastSyncedAt ? `Synced ${formatDateTime(a.lastSyncedAt)}` : "Never synced"}
+                    {a.valuationSource === "statement" && a.valuationAsOf
+                      ? `As on ${new Date(`${a.valuationAsOf}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" })} (Angel statement)`
+                      : a.lastSyncedAt
+                        ? `Synced ${formatDateTime(a.lastSyncedAt)}`
+                        : "Never synced"}
                     {a.pendingAuth ? " · login needed" : ""}
                   </span>
                 </span>
