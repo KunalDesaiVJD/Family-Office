@@ -52,7 +52,7 @@ export function LedgerFilters({ from, to, type, query, anchor, books, book }: Pr
 
   return (
     <div className={`space-y-3 ${pending ? "opacity-70" : ""}`}>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
+      <div className="fw-strip -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 [scrollbar-width:none] sm:mx-0 sm:flex-wrap sm:px-0">
         {presets.map((p) => (
           <button key={p.label} type="button" className={chip(p.from === from && p.to === to)} onClick={() => go({ from: p.from, to: p.to })}>
             {p.label}

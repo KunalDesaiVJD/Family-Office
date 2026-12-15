@@ -11,6 +11,8 @@ import { getAttentionItems } from "@/server/data/attention";
 import { getPortfolioData } from "@/server/data/portfolio";
 import { HomeLive } from "@/components/dashboard/HomeLive";
 import { NeedsAttention } from "@/components/dashboard/NeedsAttention";
+import { HomeFunds } from "@/components/dashboard/HomeFunds";
+import { getFundsOverview } from "@/server/data/fundsBoard";
 import { requireSession } from "@/server/auth/session";
 import { getMarketData, type MarketData } from "@/server/data/market";
 
@@ -24,12 +26,13 @@ export const metadata: Metadata = { title: "Home" };
 export default async function DashboardPage() {
   const { user, tenant } = await requireSession();
   const emptyMarket: MarketData = { indices: [], watchlists: [], activeWatchlistId: null, watchlist: [], holdings: [], positions: [], quotesUpdatedAt: null };
-  const [d, { ledger }, attention, market] = await Promise.all([
+  const [d, { ledger }, attention, market, funds] = await Promise.all([
     getDashboardData(),
     getPortfolioData(),
     getAttentionItems().catch(() => []),
     // Live prices need the database; the page still renders without them.
     isDatabaseConfigured() ? getMarketData(tenant.id, user.id).catch(() => emptyMarket) : emptyMarket,
+    getFundsOverview(),
   ]);
   const m = d.metrics;
   const health = getConnectorHealth({
@@ -38,6 +41,7 @@ export default async function DashboardPage() {
     lastSyncedAt: d.lastSyncedAt,
   });
   const realisedGain = ledger.realisedGain.realisedGain;
+  const angelCash = d.brokerAccounts.reduce((s, a) => s + a.cashBalance, 0);
   const tallyBehind = d.tallyCompanies.filter((c) => c.syncState !== "synced").length;
 
   return (
@@ -52,6 +56,8 @@ export default async function DashboardPage() {
         syncedValue={m.consolidatedNetWorth}
       />
 
+      <HomeFunds funds={funds} />
+
       <ConnectorStatusBanner health={health} />
 
       <section aria-label="Books and records" className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
@@ -64,11 +70,11 @@ export default async function DashboardPage() {
           icon={<Icon name="funds" size={18} />}
         />
         <MetricCard
-          href={ROUTES.insuranceVault}
-          label="Insurance cover"
-          value={formatCompactINR(m.insuranceCover)}
-          sublabel={`${m.activePolicyCount} active policies`}
-          icon={<Icon name="insurance" size={18} />}
+          href={ROUTES.fundsRegister}
+          label="Angel cash"
+          value={formatCompactINR(angelCash)}
+          sublabel={`${d.brokerAccounts.length} Angel accounts`}
+          icon={<Icon name="cash" size={18} />}
         />
         <MetricCard
           href={ROUTES.tallySync}

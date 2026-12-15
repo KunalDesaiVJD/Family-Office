@@ -140,22 +140,22 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
     <div className="space-y-6">
       <div>
         <p className="text-[13px] font-medium text-muted">{hello}{firstName ? `, ${firstName}` : ""}</p>
-        <h1 className="text-display-sm font-semibold text-ink sm:text-display">Family wealth</h1>
+        <h1 className="text-[1.5rem] font-semibold leading-8 text-ink sm:text-display">Family wealth</h1>
       </div>
 
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         {/* Hero */}
-        <section className="relative overflow-hidden rounded-xl3 bg-gradient-to-br from-[#13284c] via-[#1e40af] to-[#0f766e] p-5 text-white shadow-float sm:p-6">
+        <section className="relative min-w-0 overflow-hidden rounded-xl3 bg-gradient-to-br from-[#13284c] via-[#1e40af] to-[#0f766e] p-5 text-white shadow-float sm:p-6">
           <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" aria-hidden />
           <p className="text-[13px] font-medium text-white/70">Family value</p>
-          <p className="mt-2 text-[40px] font-semibold leading-[44px] tracking-[-0.03em] tabular-nums sm:text-[52px] sm:leading-[56px]">
+          <p className="fw-num mt-2 text-[clamp(1.75rem,8.6vw,2.5rem)] font-semibold leading-tight tracking-[-0.03em] sm:text-[clamp(2.5rem,4.2vw,3.25rem)]">
             {formatCompactINR(value)}
           </p>
           <div className="mt-4 flex flex-wrap gap-2 text-[13px] font-semibold tabular-nums">
-            <span className={`rounded-full px-3 py-1 ${day >= 0 ? "bg-emerald-400/20 text-emerald-200" : "bg-red-400/20 text-red-200"}`}>
+            <span className={`whitespace-nowrap rounded-full px-3 py-1 ${day >= 0 ? "bg-emerald-400/20 text-emerald-200" : "bg-red-400/20 text-red-200"}`}>
               Today {signed(day)} {dayBase > 0 ? `(${pct((day / dayBase) * 100)})` : ""}
             </span>
-            <span className={`rounded-full px-3 py-1 ${overall >= 0 ? "bg-white/10 text-white" : "bg-red-400/20 text-red-200"}`}>
+            <span className={`whitespace-nowrap rounded-full px-3 py-1 ${overall >= 0 ? "bg-white/10 text-white" : "bg-red-400/20 text-red-200"}`}>
               Overall {signed(overall)} {invested > 0 ? `(${pct((overall / invested) * 100)})` : ""}
             </span>
           </div>
@@ -165,7 +165,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
 
           <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-md">
             {actions.map((a) => (
-              <Link key={a.href} href={a.href} className="flex flex-col items-center gap-1.5 rounded-2xl bg-white/10 py-3 text-[12px] font-medium text-white transition hover:bg-white/15 active:scale-[0.97]">
+              <Link key={a.href} href={a.href} className="flex min-w-0 flex-col items-center gap-1.5 truncate rounded-2xl bg-white/10 px-1 py-3 text-[12px] font-medium text-white transition hover:bg-white/15 active:scale-[0.97]">
                 <Icon name={a.icon} size={20} />
                 {a.label}
               </Link>
@@ -174,7 +174,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
         </section>
 
         {/* Members */}
-        <section className="rounded-xl3 bg-card p-5 shadow-card sm:p-6">
+        <section className="min-w-0 rounded-xl3 bg-card p-5 shadow-card sm:p-6">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[17px] font-semibold text-ink">By member</h2>
             <Link href={ROUTES.family} className="text-[13px] font-medium text-brand-blue">All members</Link>
@@ -195,7 +195,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
                         {m.codes.join(", ")} · cash {formatCompactINR(m.cash)}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right tabular-nums">
+                    <span className="fw-num shrink-0 text-right">
                       <span className="block text-[15px] font-semibold text-ink">{formatCompactINR(m.total)}</span>
                       {m.live ? <span className={`text-xs font-medium ${tone(m.day)}`}>{m.day > 0 ? "+" : ""}{formatCompactINR(m.day)}</span> : <span className="text-xs text-muted">last sync</span>}
                     </span>
@@ -210,8 +210,8 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
       {attention}
 
       {/* Markets and watchlist */}
-      <div className="grid gap-4 items-start lg:grid-cols-2 xl:grid-cols-3">
-        <section className="rounded-xl3 bg-card p-5 shadow-card sm:p-6">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2 xl:grid-cols-3">
+        <section className="min-w-0 rounded-xl3 bg-card p-5 shadow-card sm:p-6">
           <h2 className="mb-3 text-[17px] font-semibold text-ink">Markets</h2>
           {indices.length === 0 ? (
             <p className="py-6 text-sm text-muted">Index prices arrive once the office PC is streaming from Angel.</p>
@@ -236,7 +236,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
           )}
         </section>
 
-        <section className="rounded-xl3 bg-card p-5 shadow-card sm:p-6">
+        <section className="min-w-0 rounded-xl3 bg-card p-5 shadow-card sm:p-6">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[17px] font-semibold text-ink">Watchlist movers</h2>
             <Link href={ROUTES.brokerTrade} className="text-[13px] font-medium text-brand-blue">Open trade</Link>
@@ -252,7 +252,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
                       <span className="block truncate text-[15px] font-semibold text-ink">{w.symbol}</span>
                       <span className="block truncate text-xs text-muted">{w.exchange} · {w.name}</span>
                     </span>
-                    <span className="shrink-0 text-right tabular-nums">
+                    <span className="fw-num shrink-0 text-right">
                       <span className="block text-[15px] font-semibold text-ink"><FlashPrice value={w.ltp} /></span>
                       <span className={`inline-block rounded-md px-1.5 py-0.5 text-[11.5px] font-semibold ${w.change > 0 ? "bg-up/15 text-up" : w.change < 0 ? "bg-down/15 text-down" : "bg-slate-500/10 text-muted"}`}>{pct(w.changePct)}</span>
                     </span>
@@ -263,7 +263,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
           )}
         </section>
 
-        <section className="rounded-xl3 bg-card p-5 shadow-card sm:p-6 lg:col-span-2 xl:col-span-1">
+        <section className="min-w-0 rounded-xl3 bg-card p-5 shadow-card sm:p-6 lg:col-span-2 xl:col-span-1">
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-[17px] font-semibold text-ink">Top holdings</h2>
             <Link href={ROUTES.stockView} className="text-[13px] font-medium text-brand-blue">Portfolio</Link>
@@ -281,7 +281,7 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
                         {h.accounts} {h.accounts === 1 ? "account" : "accounts"} · {equity > 0 ? `${((h.current / equity) * 100).toFixed(1)}% of family` : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 text-right tabular-nums">
+                    <span className="fw-num shrink-0 text-right">
                       <span className="block text-[15px] font-semibold text-ink">{formatCompactINR(h.current)}</span>
                       <span className={`text-xs font-medium ${tone(h.day)}`}>{h.day > 0 ? "+" : ""}{formatCompactINR(h.day)}</span>
                     </span>

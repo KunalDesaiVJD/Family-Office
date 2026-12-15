@@ -35,9 +35,9 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
           { label: "Overall P&L", value: signed(pnl), sub: `${pnlPct.toFixed(2)}% on cost`, tone: up(pnl) },
           { label: "Today", value: signed(day), sub: dayBase ? `${((day / dayBase) * 100).toFixed(2)}% · cash ${formatPreciseINR(cash)} in ${accountCount} ${accountCount === 1 ? "account" : "accounts"}` : "Change on holdings", tone: up(day) },
         ].map((t) => (
-          <div key={t.label} className="min-w-0 rounded-xl3 bg-card p-4 shadow-card sm:p-5">
+          <div key={t.label} className="min-w-0 rounded-xl3 bg-card p-3.5 shadow-card sm:p-5">
             <p className="text-xs text-muted">{t.label}</p>
-            <p className={`mt-1 truncate text-[20px] font-semibold tabular-nums ${t.tone}`}>{t.value}</p>
+            <p className={`fw-num mt-1 overflow-hidden text-ellipsis text-[clamp(0.9rem,4.3vw,1.25rem)] font-semibold sm:text-[20px] ${t.tone}`}>{t.value}</p>
             <p className="truncate text-xs text-muted">{t.sub}</p>
           </div>
         ))}
@@ -53,7 +53,7 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
         ) : (
           <>
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[820px] whitespace-nowrap text-sm">
+              <table className="w-full min-w-[760px] whitespace-nowrap text-sm">
                 <thead className="border-b border-line">
                   <tr>
                     <th className={th}>Stock</th>
@@ -84,10 +84,10 @@ export function MemberLive({ holdings: initial, cash, accountCount }: { holdings
                       <td className={`${td} text-right`}>{h.ltp > 0 ? formatNumber(h.ltp, 2) : "–"}</td>
                       <td className={`${td} text-right font-semibold text-ink`}>{formatPreciseINR(h.current)}</td>
                       <td className={`${td} text-right ${up(h.pnl)}`}>
-                        {signed(h.pnl)} <span className="text-xs">({h.pnlPct.toFixed(1)}%)</span>
+                        {signed(h.pnl)} <span className="block text-xs">{h.pnlPct.toFixed(1)}%</span>
                       </td>
                       <td className={`${td} text-right ${up(h.dayPnl)}`}>
-                        {signed(h.dayPnl)} <span className="text-xs">({h.dayPct.toFixed(2)}%)</span>
+                        {signed(h.dayPnl)} <span className="block text-xs">{h.dayPct.toFixed(2)}%</span>
                       </td>
                     </tr>
                   ))}

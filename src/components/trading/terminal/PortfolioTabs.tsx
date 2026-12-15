@@ -112,7 +112,7 @@ export function PortfolioTabs({ holdings, positions, orders, userId, onTrade, on
 
   return (
     <div className="overflow-hidden rounded-xl2 bg-card shadow-card">
-      <div className="flex gap-1 overflow-x-auto border-b border-line px-3">
+      <div className="fw-strip flex gap-1 overflow-x-auto border-b border-line px-3">
         {tabs.map((t) => (
           <button
             key={t.key}

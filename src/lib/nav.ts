@@ -19,7 +19,9 @@ export interface NavSection {
  *
  * Bank Balances and AI Desk are deliberately NOT in the navigation — both are
  * out of scope for the current V J Desai Family version. Mutual Funds is
- * archived (feature flag off): its routes are gated and hidden from nav. */
+ * archived (feature flag off): its routes are gated and hidden from nav.
+ * Insurance Vault is off the menu (Kunal, 15 Dec 2026): Watchlist takes its
+ * place; policies stay reachable from Master Data and member pages. */
 export const navSections: NavSection[] = [
   {
     title: "Overview",
@@ -31,7 +33,7 @@ export const navSections: NavSection[] = [
       { label: "Family Members", href: ROUTES.family, icon: "family" },
       { label: "Broker Hub", href: ROUTES.brokerHub, icon: "broker" },
       { label: "Funds Register", href: ROUTES.fundsRegister, icon: "cash" },
-      { label: "Insurance Vault", href: ROUTES.insuranceVault, icon: "insurance" },
+      { label: "Watchlist", href: ROUTES.watchlist, icon: "chart" },
     ],
   },
   {

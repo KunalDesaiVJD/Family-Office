@@ -220,7 +220,7 @@ export function BrokerHubTabs(props: Props) {
             <Badge tone="neutral">Trading disabled</Badge>
             <span className="text-xs text-muted">Last synced {formatDateTime(lastSyncedAt)}</span>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 2xl:grid-cols-5">
             <MetricCard label="Angel Accounts" value={formatNumber(accounts.length)} sublabel="Configured" icon={<Icon name="family" size={18} />} />
             <MetricCard label="Authenticated" value={formatNumber(authed)} tone="positive" sublabel="Live sessions" icon={<Icon name="check" size={18} />} />
             <MetricCard label="Total Equity" value={formatCompactINR(totalEquity)} tone="positive" sublabel="Across accounts" />
