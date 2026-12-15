@@ -14,6 +14,8 @@ import { Icon } from "@/components/icons";
 import { formatNumber, formatDate } from "@/lib/format";
 import { documentCategoryLabel } from "@/lib/status";
 import { countVaultDocuments, listVaultDocuments } from "@/server/data/documents";
+import { listFamilyMembers } from "@/server/data/family";
+import { DocumentUpload } from "@/components/documents/DocumentUpload";
 import type { VaultDocument } from "@/types/document";
 
 export const metadata: Metadata = { title: "Document Vault" };
@@ -35,7 +37,13 @@ const columns: DataTableColumn<VaultDocument>[] = [
     key: "name",
     header: "Document",
     render: (_v, row) => (
-      <span className="font-medium text-ink">{row.name}</span>
+      row.hasFile ? (
+        <a href={`/document-vault/file/${row.id}`} target="_blank" rel="noopener" className="font-medium text-ink underline-offset-4 hover:text-brand-blue hover:underline">
+          {row.name}
+        </a>
+      ) : (
+        <span className="font-medium text-ink">{row.name}</span>
+      )
     ),
   },
   {
@@ -78,11 +86,22 @@ const columns: DataTableColumn<VaultDocument>[] = [
       </Badge>
     ),
   },
+  {
+    key: "id",
+    header: "",
+    render: (_v, row) =>
+      row.hasFile ? (
+        <a href={`/document-vault/file/${row.id}?download=1`} className="text-xs font-medium text-brand-blue hover:underline">
+          Download
+        </a>
+      ) : null,
+  },
 ];
 
 export default async function DocumentVaultPage({ searchParams }: { searchParams: Promise<{ q?: string }> }) {
   const { q } = await searchParams;
-  const [vaultDocuments, TOTAL_DOCUMENTS] = await Promise.all([listVaultDocuments(), countVaultDocuments()]);
+  const [vaultDocuments, TOTAL_DOCUMENTS, family] = await Promise.all([listVaultDocuments(), countVaultDocuments(), listFamilyMembers()]);
+  const members = family.map((m) => m.name);
   const needle = q?.trim().toLowerCase() ?? "";
 
   const documents = [...vaultDocuments].filter((d) => !needle || d.name.toLowerCase().includes(needle) || d.owner.toLowerCase().includes(needle)).sort((a, b) =>
@@ -97,18 +116,10 @@ export default async function DocumentVaultPage({ searchParams }: { searchParams
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="V J Desai Family · Operations"
+        eyebrow="Operations"
         title="Document Vault"
-        description="Secure repository for Angel contract notes, ledgers, statements, policy and tax documents across the family office."
-        actions={
-          <Button
-            variant="outline"
-            size="md"
-            leftIcon={<Icon name="download" size={16} />}
-          >
-            Export
-          </Button>
-        }
+        description="Policies, tax papers, statements and notes for every member, stored encrypted on the office PC. Click a document to open it."
+        actions={<DocumentUpload members={members} />}
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-3 xl:grid-cols-5">
@@ -146,30 +157,6 @@ export default async function DocumentVaultPage({ searchParams }: { searchParams
         <DataTable columns={columns} rows={documents} emptyMessage="No documents uploaded yet." />
       </Card>
 
-      <Card
-        title="Upload & Encryption"
-        description="Secure ingestion pipeline"
-        action={
-          <Badge tone="info" dot>
-            Beta
-          </Badge>
-        }
-      >
-        <EmptyState
-          icon={<Icon name="documents" size={18} />}
-          title="Drag-and-drop upload with encryption at rest"
-          description="Drop contract notes, broker ledgers and statements into the vault to have them classified automatically, encrypted at rest with per-tenant keys and reconciled against family member and entity records. Automated ingestion and retention policies are rolling out in this beta module."
-          action={
-            <Button
-              variant="secondary"
-              size="sm"
-              leftIcon={<Icon name="shield" size={16} />}
-            >
-              Request access
-            </Button>
-          }
-        />
-      </Card>
     </div>
   );
 }

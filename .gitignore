@@ -39,3 +39,6 @@ next-env.d.ts
 .vscode/*
 !.vscode/extensions.json
 .idea
+
+# Local encrypted document store (office PC uses F:\Family Office\data\documents)
+.data/

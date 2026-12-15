@@ -7,6 +7,7 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `app\` | The program code (a git copy of the repository). | `update.ps1` only |
 | `runtime\node\`, `runtime\postgresql\` | Node.js and PostgreSQL programs. | `install.ps1` only |
 | `data\postgresql\` | The database files. Never edit or copy these by hand; use backups. | PostgreSQL |
+| `data\documents\` | Files uploaded to the Document Vault, encrypted (AES-256-GCM, key derived from the 2FA key). Unreadable without the portal. Not yet in the nightly backup. | the portal |
 | `secrets\` | Database password, 2FA key, Vercel link key, backup key, and the encrypted Angel vault (`angel-vault.json`, `angel-vault-master.key`). Administrators only. | `install.ps1`, `angel-vault.ps1` |
 | `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
 | `backups\` | Encrypted nightly database backups (30 days kept). | `backup.ps1` |

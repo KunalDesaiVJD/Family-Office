@@ -24,6 +24,7 @@ export function listVaultDocuments(limit?: number): Promise<VaultDocument[]> {
       sizeKb: d.sizeKb,
       uploadedAt: day(d.uploadedAt ?? d.createdAt),
       status: lower<DocumentStatus>(d.status),
+      hasFile: Boolean(d.storageRef),
     }));
   });
 }
