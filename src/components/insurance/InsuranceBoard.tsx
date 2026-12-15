@@ -53,10 +53,11 @@ function PaidForm({ policy, onDone }: { policy: InsurancePolicy; onDone: () => v
 }
 
 /** Upcoming premiums, cover by member, and the policy register with a detail panel. */
-export function InsuranceBoard({ policies }: { policies: InsurancePolicy[] }) {
+export function InsuranceBoard({ policies, openId }: { policies: InsurancePolicy[]; openId?: string }) {
   const [member, setMember] = useState(ALL);
   const [type, setType] = useState(ALL);
-  const [open, setOpen] = useState<InsurancePolicy | null>(null);
+  // ?p=<id> (from search) opens that policy at once.
+  const [open, setOpen] = useState<InsurancePolicy | null>(() => policies.find((p) => p.id === openId) ?? null);
 
   const members = useMemo(() => [...new Set(policies.map((p) => p.insuredName))].sort(), [policies]);
   const types = useMemo(() => [...new Set(policies.map((p) => p.type))].sort(), [policies]);

@@ -7,10 +7,10 @@ Every file for Family Wealth OS lives here, in these folders only.
 | `app\` | The program code (a git copy of the repository). | `update.ps1` only |
 | `runtime\node\`, `runtime\postgresql\` | Node.js and PostgreSQL programs. | `install.ps1` only |
 | `data\postgresql\` | The database files. Never edit or copy these by hand; use backups. | PostgreSQL |
-| `data\documents\` | Files uploaded to the Document Vault, encrypted (AES-256-GCM, key derived from the 2FA key). Unreadable without the portal. Not yet in the nightly backup. | the portal |
+| `data\documents\` | Files uploaded to the Document Vault, encrypted (AES-256-GCM, key derived from the 2FA key). Unreadable without the portal. Zipped nightly into `backups\` by `backup.ps1`. | the portal |
 | `secrets\` | Database password, 2FA key, Vercel link key, backup key, and the encrypted Angel vault (`angel-vault.json`, `angel-vault-master.key`). Administrators only. | `install.ps1`, `angel-vault.ps1` |
 | `config\` | Non-secret settings (`fwos-settings.env`) and setup markers. | `install.ps1` only |
-| `backups\` | Encrypted nightly database backups (30 days kept). | `backup.ps1` |
+| `backups\` | Encrypted nightly database backups (30 days kept) and Document Vault zips (7 days kept). | `backup.ps1` |
 | `logs\` | Portal, Angel engine and backup logs. | the scripts |
 | `temp\` | Scratch files while a script runs. Emptied when the work is over. | the scripts |
 | `Credentials\` | Your own Angel API files. The scripts never read or change it. | you |
@@ -33,6 +33,7 @@ dates written as `yyyymmdd` or `yyyymmdd-hhmm` (24-hour, India time):
 | Kind | Pattern | Example |
 | --- | --- | --- |
 | Database backup | `fwos-db-yyyymmdd-hhmm.dump.enc` | `fwos-db-20261215-0100.dump.enc` |
+| Document Vault backup | `fwos-docs-yyyymmdd-hhmm.zip` | `fwos-docs-20261215-0100.zip` |
 | Backup log | `fwos-backup-yyyymmdd-hhmm.log` | `fwos-backup-20261215-0100.log` |
 | Portal log | `fwos-portal-yyyymmdd.log` | `fwos-portal-20261215.log` |
 | Angel engine log | `fwos-engine-yyyymmdd.log` | `fwos-engine-20261215.log` |

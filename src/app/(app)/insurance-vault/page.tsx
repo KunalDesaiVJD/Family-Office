@@ -9,7 +9,8 @@ import { listInsurancePolicies, premiumsDueWithin } from "@/server/data/insuranc
 
 export const metadata: Metadata = { title: "Insurance Vault" };
 
-export default async function InsuranceVaultPage() {
+export default async function InsuranceVaultPage({ searchParams }: { searchParams: Promise<{ p?: string }> }) {
+  const { p: openId } = await searchParams;
   const policies = await listInsurancePolicies();
   const inForce = policies.filter((p) => p.status === "active" || p.status === "grace");
   const due90 = premiumsDueWithin(policies, 90);
@@ -40,7 +41,7 @@ export default async function InsuranceVaultPage() {
         <MetricCard label="Grace or lapsed" value={String(attention)} sublabel={attention ? "Pay to restore cover" : "None"} tone={attention ? "negative" : "default"} />
       </div>
 
-      <InsuranceBoard policies={policies} />
+      <InsuranceBoard key={openId} policies={policies} openId={openId} />
     </div>
   );
 }

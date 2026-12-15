@@ -142,22 +142,30 @@ export async function searchInstruments(query: string): Promise<InstrumentOption
     orderBy: [{ symbol: "asc" }],
     take: 25,
   });
-  return rows
-    .map((r) => {
-      const segment = segmentForExchange(r.exchange);
-      return segment
-        ? {
-            exchange: r.exchange,
-            token: r.token,
-            symbol: r.symbol,
-            name: r.name,
-            instrumentType: r.instrumentType,
-            expiry: r.expiry,
-            lotSize: r.lotSize,
-            tickSize: num(r.tickSize),
-            segment,
-          }
-        : null;
-    })
-    .filter((r): r is InstrumentOption => r !== null);
+  return rows.map(toOption).filter((r): r is InstrumentOption => r !== null);
+}
+
+type InstrumentRow = NonNullable<Awaited<ReturnType<ReturnType<typeof getDb>["brokerInstrument"]["findFirst"]>>>;
+
+function toOption(r: InstrumentRow): InstrumentOption | null {
+  const segment = segmentForExchange(r.exchange);
+  return segment
+    ? {
+        exchange: r.exchange,
+        token: r.token,
+        symbol: r.symbol,
+        name: r.name,
+        instrumentType: r.instrumentType,
+        expiry: r.expiry,
+        lotSize: r.lotSize,
+        tickSize: num(r.tickSize),
+        segment,
+      }
+    : null;
+}
+
+/** One instrument by exchange and token (a link that opens a symbol on the Trade screen). */
+export async function findInstrument(exchange: string, token: string): Promise<InstrumentOption | null> {
+  const row = await getDb().brokerInstrument.findFirst({ where: { exchange, token } });
+  return row ? toOption(row) : null;
 }

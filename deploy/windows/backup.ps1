@@ -5,8 +5,9 @@
 
 .DESCRIPTION
   Takes a pg_dump (a running database cannot be copied safely as files), then
-  encrypts it with AES-256-GCM using secrets\backup.key. Keeps 30 days locally
-  and in OneDrive.
+  encrypts it with AES-256-GCM using secrets\backup.key. Also zips the Document
+  Vault files (data\documents, already encrypted one by one). Keeps 30 days of
+  database backups and 7 days of document zips, locally and in OneDrive.
 #>
 . "$PSScriptRoot\common.ps1"
 $cfg   = Get-FwosConfig
@@ -34,8 +35,19 @@ try {
     Copy-Item $enc -Destination $cfg.FWOS_ONEDRIVE_BACKUP_DIR -Force
     Write-Ok "Backup written: $enc (copied to OneDrive folder)."
 
+    # Document Vault: each file is already AES-256-GCM encrypted by the portal
+    # (key derived from secrets\auth_encryption_key), so a plain zip is enough.
+    $docs = Join-Path $DataDir 'documents'
+    if ((Test-Path $docs) -and (Get-ChildItem $docs -Recurse -File | Select-Object -First 1)) {
+        $zip = Join-Path $BackupDir "fwos-docs-$stamp.zip"
+        Compress-Archive -Path (Join-Path $docs '*') -DestinationPath $zip -Force
+        Copy-Item $zip -Destination $cfg.FWOS_ONEDRIVE_BACKUP_DIR -Force
+        Write-Ok "Documents backed up: $zip (copied to OneDrive folder)."
+    }
+
     foreach ($dir in @($BackupDir, $cfg.FWOS_ONEDRIVE_BACKUP_DIR)) {
         Get-ChildItem $dir -Filter 'fwos-db-*.dump.enc' | Where-Object LastWriteTime -lt (Get-Date).AddDays(-30) | Remove-Item -Force
+        Get-ChildItem $dir -Filter 'fwos-docs-*.zip' | Where-Object LastWriteTime -lt (Get-Date).AddDays(-7) | Remove-Item -Force
     }
 } finally {
     Remove-Item $dump -Force -ErrorAction SilentlyContinue
