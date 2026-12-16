@@ -64,6 +64,8 @@ update.ps1 and every other script) and any Claude session: no Windows restart,
 shutdown or log-off at night or at any other time, and no reboot used as an
 install route. Updates restart only the portal and Angel engine; a pending
 Windows restart is only logged. tests/deployNoReboot.test.ts enforces this.
+Windows Update still downloads and installs updates but is set (by update.ps1,
+Set-NoAutoRestartPolicy) never to restart the PC by itself.
 
 Rules:
 - Broker API calls happen only in the backend (`apps/api`), never the browser.

@@ -48,3 +48,12 @@ describe("office PC restart rule", () => {
     expect(hits).toEqual([]);
   });
 });
+
+describe("Windows Update no-restart policy", () => {
+  it("update.ps1 applies it on every update", () => {
+    expect(readFileSync("deploy/windows/update.ps1", "utf8")).toMatch(/Set-NoAutoRestartPolicy/);
+    const common = readFileSync("deploy/windows/common.ps1", "utf8");
+    expect(common).toMatch(/NoAutoRebootWithLoggedOnUsers 1/);
+    expect(common).toMatch(/AUOptions 4/);
+  });
+});
