@@ -25,7 +25,9 @@ Nothing else should be saved in the top folder apart from this `README.md`.
 Updates install themselves: every merge to `feature/ui-shell` is picked up by
 the "Family Wealth OS Auto Update" task outside market hours (it skips
 weekdays 08:45-16:00 IST). It restarts only the portal and Angel engine tasks,
-never Windows.
+never Windows. Standing rule (Kunal, 16 Dec 2026): the PC is restarted only with
+his written approval for that restart. If Windows says a restart is pending, the
+updater writes that in its log and does not restart.
 
 Statements keep Angel's own file names (for example
 `SMIR-K57677-combined-ledger-12052026_110529.pdf`): the importer reads the

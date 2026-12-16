@@ -135,6 +135,24 @@ function Stop-NodeTask([string]$TaskName, [string]$CommandMatch) {
 }
 function Stop-Portal { Stop-NodeTask $PortalTask '*server.js*' }
 
+# STANDING RULE (Kunal, 16 Dec 2026): this PC (DESKTOP-SUPTGHH) is never
+# restarted without his written approval for that restart. No script here may
+# restart, shut down or log off Windows, and none may answer a pending restart
+# (Windows Update, an installer). tests/deployNoReboot.test.ts enforces it.
+# When Windows says a restart is pending, the scripts only log it and carry on.
+function Test-PendingReboot {
+    $keys = @(
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
+        'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired'
+    )
+    foreach ($k in $keys) { if (Test-Path $k) { return $true } }
+    $sm = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue
+    return [bool]($sm -and $sm.PendingFileRenameOperations)
+}
+function Get-RebootSkippedNote {
+    'Windows reports a pending restart. Not restarting: the PC is restarted only with Kunal''s written approval. Portal and Angel engine were restarted instead.'
+}
+
 # The commit the running build was made from (the auto-update compares it with GitHub).
 function Save-InstalledCommit {
     New-Item -ItemType Directory -Force -Path $AutoUpdateDir | Out-Null
