@@ -5,7 +5,6 @@ import { baseSymbol } from "@/lib/portfolio/stockView";
 import Link from "next/link";
 import { useState, type ReactNode } from "react";
 
-import { Icon, type IconName } from "@/components/icons";
 import { FlashPrice } from "@/components/trading/terminal/FlashPrice";
 import { pct, signed, tone } from "@/components/trading/terminal/format";
 import { ROUTES } from "@/config/routes";
@@ -34,7 +33,6 @@ interface Props {
   indices: QuoteView[];
   accounts: HomeAccount[];
   /** Listed equity plus broker cash from the last Angel sync. */
-  syncedValue: number;
   /** "Needs your attention", rendered on the server and placed under the hero. */
   attention?: ReactNode;
 }
@@ -115,15 +113,8 @@ function topHoldings(holdings: HoldingView[], n: number) {
   return [...by.values()].sort((a, b) => b.current - a.current).slice(0, n);
 }
 
-const actions: { label: string; href: string; icon: IconName }[] = [
-  { label: "Trade", href: ROUTES.brokerTrade, icon: "chart" },
-  { label: "Portfolio", href: ROUTES.stockView, icon: "pie" },
-  { label: "Funds", href: ROUTES.fundsRegister, icon: "cash" },
-  { label: "Approvals", href: ROUTES.workflowCentre, icon: "workflow" },
-];
-
-/** Home: family value moving with live Angel prices, quick actions, markets and watchlist. */
-export function HomeLive({ firstName, holdings: initialHoldings, watchlist: initialWatch, indices: initialIdx, accounts, syncedValue, attention }: Props) {
+/** Home: family members, attention items, markets and watchlist moving with live Angel prices. */
+export function HomeLive({ firstName, holdings: initialHoldings, watchlist: initialWatch, indices: initialIdx, accounts, attention }: Props) {
   const [holdings, setHoldings] = useState(initialHoldings);
   const [watch, setWatch] = useState(initialWatch);
   const [indices, setIndices] = useState(initialIdx);
@@ -137,17 +128,8 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
     setIndices((qs) => qs.map((q) => (ticks.has(q.key) ? applyTick(q, ticks.get(q.key)!) : q)));
   });
 
-  const cash = accounts.reduce((s, a) => s + a.cash, 0);
   const equity = holdings.reduce((s, h) => s + h.current, 0);
-  const invested = holdings.reduce((s, h) => s + h.invested, 0);
-  const day = holdings.reduce((s, h) => s + h.dayPnl, 0);
-  const value = holdings.length ? equity + cash : syncedValue;
-  const overall = equity - invested;
-  // Today's move is on live holdings only; statement holdings do not move.
-  const dayBase = holdings.filter((h) => h.source !== "statement").reduce((s, h) => s + h.current, 0) - day;
   const members = groupMembers(accounts, holdings);
-  const statementAccounts = accounts.filter((a) => a.source === "statement");
-  const statementDays = [...new Set(statementAccounts.map((a) => a.asOf ?? ""))].filter(Boolean).sort();
   const top = topHoldings(holdings, 6);
   const movers = [...watch].sort((a, b) => Math.abs(b.changePct) - Math.abs(a.changePct)).slice(0, 6);
 
@@ -157,40 +139,6 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
         <p className="text-[13px] font-medium text-muted">{hello}{firstName ? `, ${firstName}` : ""}</p>
         <h1 className="text-[1.5rem] font-semibold leading-8 text-ink sm:text-display">Family wealth</h1>
       </div>
-
-      <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-        {/* Hero */}
-        <section className="relative min-w-0 overflow-hidden rounded-xl3 bg-gradient-to-br from-[#13284c] via-[#1e40af] to-[#0f766e] p-5 text-white shadow-float sm:p-6">
-          <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-white/10 blur-3xl" aria-hidden />
-          <p className="text-[13px] font-medium text-white/70">Family value</p>
-          <p className="fw-num mt-2 text-[clamp(1.75rem,8.6vw,2.5rem)] font-semibold leading-tight tracking-[-0.03em] sm:text-[clamp(2.5rem,4.2vw,3.25rem)]">
-            {formatCompactINR(value)}
-          </p>
-          <div className="mt-4 flex flex-wrap gap-2 text-[13px] font-semibold tabular-nums">
-            <span className={`whitespace-nowrap rounded-full px-3 py-1 ${day >= 0 ? "bg-emerald-400/20 text-emerald-200" : "bg-red-400/20 text-red-200"}`}>
-              Today {signed(day)} {dayBase > 0 ? `(${pct((day / dayBase) * 100)})` : ""}
-            </span>
-            <span className={`whitespace-nowrap rounded-full px-3 py-1 ${overall >= 0 ? "bg-white/10 text-white" : "bg-red-400/20 text-red-200"}`}>
-              Overall {signed(overall)} {invested > 0 ? `(${pct((overall / invested) * 100)})` : ""}
-            </span>
-          </div>
-          <p className="mt-4 text-xs text-white/60">
-            {statementAccounts.length
-              ? `${accounts.length - statementAccounts.length ? "Live Angel prices for accounts with an API login; " : ""}${statementAccounts.length} ${statementAccounts.length === 1 ? "account" : "accounts"} as on ${statementDays.map(shortDate).join(", ")} (Angel statement: holdings at Angel's closing rate plus ledger balance).`
-              : holdings.length
-                ? "Holdings at live Angel prices plus Angel cash."
-                : "Listed equity plus Angel cash from the last sync."}
-          </p>
-
-          <div className="mt-4 grid grid-cols-4 gap-2 sm:max-w-md">
-            {actions.map((a) => (
-              <Link key={a.href} href={a.href} className="flex min-w-0 flex-col items-center gap-1.5 truncate rounded-2xl bg-white/10 px-1 py-3 text-[12px] font-medium text-white transition hover:bg-white/15 active:scale-[0.97]">
-                <Icon name={a.icon} size={20} />
-                {a.label}
-              </Link>
-            ))}
-          </div>
-        </section>
 
         {/* Members */}
         <section className="min-w-0 rounded-xl3 bg-card p-5 shadow-card sm:p-6">
@@ -230,7 +178,6 @@ export function HomeLive({ firstName, holdings: initialHoldings, watchlist: init
             </ul>
           )}
         </section>
-      </div>
 
       {attention}
 

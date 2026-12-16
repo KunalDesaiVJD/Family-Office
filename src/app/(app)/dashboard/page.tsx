@@ -34,7 +34,6 @@ export default async function DashboardPage() {
     isDatabaseConfigured() ? getMarketData(tenant.id, user.id).catch(() => emptyMarket) : emptyMarket,
     getFundsOverview(),
   ]);
-  const m = d.metrics;
   const health = getConnectorHealth({
     databaseConnected: isDatabaseConfigured(),
     accountCount: d.brokerAccounts.length,
@@ -53,7 +52,6 @@ export default async function DashboardPage() {
         watchlist={market.watchlist}
         indices={market.indices}
         accounts={d.brokerAccounts.map((a) => ({ id: a.id, memberId: a.memberId, owner: a.ownerName, clientCode: a.clientCode, equity: a.equityValue, cash: a.cashBalance, source: a.valuationSource, asOf: a.valuationAsOf }))}
-        syncedValue={m.consolidatedNetWorth}
       />
 
       <HomeFunds funds={funds} />
