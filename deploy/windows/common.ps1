@@ -153,6 +153,43 @@ function Get-RebootSkippedNote {
     'Windows reports a pending restart. Not restarting: the PC is restarted only with Kunal''s written approval. Portal and Angel engine were restarted instead.'
 }
 
+# Windows Update keeps downloading and installing updates, but never restarts
+# the PC by itself (Kunal, 16 Dec 2026). A restart waits for his written
+# approval. Best effort: each step logs what it did, nothing here can fail an
+# update. Policies under HKLM\SOFTWARE\Policies are ignored by Home editions.
+function Set-NoAutoRestartPolicy {
+    $notes = @()
+    try {
+        $edition = (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion' -ErrorAction Stop).EditionID
+        $notes += "Windows edition $edition"
+        $wu = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
+        $au = Join-Path $wu 'AU'
+        New-Item -Path $au -Force | Out-Null
+        # Download and install automatically (option 4, every day at 18:00, after market close).
+        Set-ItemProperty $au NoAutoUpdate 0 -Type DWord
+        Set-ItemProperty $au AUOptions 4 -Type DWord
+        Set-ItemProperty $au ScheduledInstallDay 0 -Type DWord
+        Set-ItemProperty $au ScheduledInstallTime 18 -Type DWord
+        # Never restart on its own while a user is signed in, and never wake the PC to do it.
+        Set-ItemProperty $au NoAutoRebootWithLoggedOnUsers 1 -Type DWord
+        Set-ItemProperty $au AUPowerManagement 0 -Type DWord
+        # Widest active hours Windows allows (18 h, 06:00-24:00): no restart inside them.
+        Set-ItemProperty $wu SetActiveHours 1 -Type DWord
+        Set-ItemProperty $wu ActiveHoursStart 6 -Type DWord
+        Set-ItemProperty $wu ActiveHoursEnd 0 -Type DWord
+        $notes += 'Windows Update policy set: install automatically, no automatic restart'
+    } catch { $notes += "Windows Update policy not set: $($_.Exception.Message)" }
+    # The Update Orchestrator's own restart tasks: switch them off where Windows lets SYSTEM.
+    foreach ($name in 'Reboot', 'Reboot_AC', 'Reboot_Battery') {
+        $t = Get-ScheduledTask -TaskPath '\Microsoft\Windows\UpdateOrchestrator\' -TaskName $name -ErrorAction SilentlyContinue
+        if (-not $t) { continue }
+        if ($t.State -eq 'Disabled') { $notes += "UpdateOrchestrator\$name already off"; continue }
+        try { Disable-ScheduledTask -InputObject $t -ErrorAction Stop | Out-Null; $notes += "UpdateOrchestrator\$name switched off" }
+        catch { $notes += "UpdateOrchestrator\$name left on (Windows protects it)" }
+    }
+    return $notes
+}
+
 # The commit the running build was made from (the auto-update compares it with GitHub).
 function Save-InstalledCommit {
     New-Item -ItemType Directory -Force -Path $AutoUpdateDir | Out-Null

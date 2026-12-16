@@ -33,6 +33,7 @@ try {
     Register-BootTask $PortalTask 'run-portal.ps1'
     Register-BootTask $EngineTask 'run-engine.ps1'
     Register-BackupTask
+    try { Set-NoAutoRestartPolicy | ForEach-Object { Write-Host "  $_" } } catch { Write-Warn2 "No-restart policy not applied: $($_.Exception.Message)" }
     try { Register-AutoUpdateTask } catch { Write-Warn2 "Auto-update task not refreshed: $($_.Exception.Message)" }
     if (Start-FwosTasks) { Write-Ok 'Portal answers.' } else { Write-Warn2 'Portal did not answer within a minute.' }
     & "$PSScriptRoot\check.ps1"

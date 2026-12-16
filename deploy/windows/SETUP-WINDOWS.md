@@ -69,6 +69,8 @@ there when you are ready. Orders go to Angel only from this PC.
 The PC is restarted only with Kunal's written approval for that restart
 (standing rule, 16 Dec 2026). No script restarts it: updates restart only the
 portal and the Angel engine, and a pending Windows restart is only logged.
+Each update also sets Windows Update to install updates automatically (daily
+at 18:00) without restarting the PC by itself; the restart waits for Kunal.
 
 ## After a restart
 
