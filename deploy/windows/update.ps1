@@ -1,7 +1,8 @@
 <#
 .SYNOPSIS
   Pull the latest code, rebuild the portal, apply new database changes and
-  restart ONLY the portal and the Angel engine. Never restarts Windows.
+  restart ONLY the portal and the Angel engine. Never restarts Windows:
+  a pending Windows restart is only logged (Kunal's standing rule, 16 Dec 2026).
 
 .DESCRIPTION
   Run by hand from an elevated PowerShell 7, or unattended by the
@@ -35,5 +36,6 @@ try {
     try { Register-AutoUpdateTask } catch { Write-Warn2 "Auto-update task not refreshed: $($_.Exception.Message)" }
     if (Start-FwosTasks) { Write-Ok 'Portal answers.' } else { Write-Warn2 'Portal did not answer within a minute.' }
     & "$PSScriptRoot\check.ps1"
+    if (Test-PendingReboot) { Write-Warn2 (Get-RebootSkippedNote) }
 }
 if ($failed) { exit 1 }

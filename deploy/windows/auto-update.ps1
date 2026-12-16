@@ -8,7 +8,9 @@
   - Starts the portal or engine again if either has stopped.
   - Installs only when GitHub has a commit newer than the running build:
     pulls, backs up the database, then runs update.ps1, which restarts only
-    the portal and Angel engine. Never restarts or shuts down Windows.
+    the portal and Angel engine. Never restarts or shuts down Windows, even
+    when a restart is pending: it only logs that (Kunal's standing rule,
+    16 Dec 2026: the PC restarts only with his written approval).
   - A commit whose update failed is not retried until a newer one arrives.
   Runs from a protected copy in config\auto-update (update.ps1 refreshes it).
   Log: F:\Family Office\logs\fwos-auto-update-yyyyMMdd.log
@@ -26,6 +28,15 @@ New-Item -ItemType Directory -Force -Path (Join-Path $root 'logs') | Out-Null
 $log       = Join-Path $root ("logs\fwos-auto-update-{0}.log" -f (Get-Date -Format 'yyyyMMdd'))
 function Write-Log([string]$Text) { Add-Content -Path $log -Value ("{0} {1}" -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Text) }
 function Read-Ref([string]$Path) { if (Test-Path $Path) { (Get-Content $Path -Raw).Trim() } else { '' } }
+# Same check as common.ps1 (this copy runs on its own from config\auto-update).
+function Test-PendingReboot {
+    foreach ($k in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing\RebootPending',
+                   'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update\RebootRequired') {
+        if (Test-Path $k) { return $true }
+    }
+    $sm = Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager' -Name PendingFileRenameOperations -ErrorAction SilentlyContinue
+    return [bool]($sm -and $sm.PendingFileRenameOperations)
+}
 
 try {
     $ist  = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'India Standard Time')
@@ -65,6 +76,8 @@ try {
     $code = $LASTEXITCODE
     if ($code -ne 0) { Set-Content -Path $failedRef -Value $remote -Encoding ascii }
     Write-Log "update.ps1 finished with exit code $code at $((& git -C $app rev-parse --short HEAD).Trim())."
+    # A pending Windows restart is only logged, never acted on (Kunal, 16 Dec 2026).
+    if (Test-PendingReboot) { Write-Log 'Windows reports a pending restart. Not restarting: the PC is restarted only with Kunal''s written approval.' }
     exit $code
 } catch {
     Write-Log "Auto update failed: $($_.Exception.Message)"

@@ -64,6 +64,12 @@ funds and holdings appear in Broker Hub.
 Trading: open Broker Hub > Trade. Live trading starts **off**; switch it on
 there when you are ready. Orders go to Angel only from this PC.
 
+## Restarting the PC
+
+The PC is restarted only with Kunal's written approval for that restart
+(standing rule, 16 Dec 2026). No script restarts it: updates restart only the
+portal and the Angel engine, and a pending Windows restart is only logged.
+
 ## After a restart
 
 Nothing to do. PostgreSQL, the portal, the Angel engine and Tailscale start on their own. To

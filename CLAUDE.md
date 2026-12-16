@@ -57,6 +57,14 @@ Tailscale Funnel to the PC. Angel One is called only from the PC's static IP.
 Folder layout and file names: deploy/windows/FOLDER-GUIDE.md; temp files only
 in F:\Family Office\temp, deleted after use.
 
+Office PC restarts (Kunal, 16 Dec 2026, standing rule): the office PC
+(DESKTOP-SUPTGHH) is never restarted without Kunal's written approval for that
+specific restart. This covers the Family Wealth OS updater (auto-update.ps1,
+update.ps1 and every other script) and any Claude session: no Windows restart,
+shutdown or log-off at night or at any other time, and no reboot used as an
+install route. Updates restart only the portal and Angel engine; a pending
+Windows restart is only logged. tests/deployNoReboot.test.ts enforces this.
+
 Rules:
 - Broker API calls happen only in the backend (`apps/api`), never the browser.
 - Every order passes pre-trade checks and the control-panel approval rules,
