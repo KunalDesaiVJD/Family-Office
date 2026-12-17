@@ -446,6 +446,8 @@ model Tenant {
   tallyStockBalances       TallyStockBalance[]
   tallyItemMaps            TallyItemMap[]
   tallyChecks              TallyCheck[]
+  serviceHealth            ServiceHealth[]
+  serviceHealthEvents      ServiceHealthEvent[]
 
   @@index([slug])
 }
@@ -2003,4 +2005,38 @@ model TallyCheck {
   @@unique([tallyCompanyId, key])
   @@index([tenantId])
   @@index([tallyCompanyId, status])
+}
+
+/// Latest state of each part of the office-PC installation, written every
+/// minute by the self-healing watchdog (deploy/windows/watchdog.ps1) and by
+/// update.ps1. component: PORTAL | DATABASE | ENGINE | PUBLIC_LINK | UPDATE | WATCHDOG.
+/// status: OK | DOWN | RECOVERING | ATTENTION | RUNNING.
+model ServiceHealth {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  component String
+  status    String
+  detail    String?
+  /// Last time the watchdog checked this component.
+  checkedAt DateTime
+  /// When the status last changed.
+  changedAt DateTime
+
+  @@unique([tenantId, component])
+}
+
+/// Append-only record of what the watchdog and updater did: RESTART, ROLLBACK,
+/// START, FUNNEL_ON, RECOVERED, SAVED_GOOD_BUILD, UPDATE_OK, UPDATE_FAILED.
+model ServiceHealthEvent {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+  component String
+  action    String
+  detail    String?
+  commit    String?
+  createdAt DateTime @default(now())
+
+  @@index([tenantId, createdAt])
 }

@@ -150,6 +150,7 @@ $dns = ((& tailscale status --json | ConvertFrom-Json).Self.DNSName).TrimEnd('.'
 
 Write-Step 'Nightly encrypted backup at 01:00'
 Register-BackupTask
+Register-WatchdogTask
 Write-Ok 'Scheduled task "Family Wealth OS Backup" registered.'
 
 Write-Step 'Tidying F:\Family Office (leftovers from the earlier Docker setup)'

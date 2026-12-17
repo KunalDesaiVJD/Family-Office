@@ -13,6 +13,7 @@ Write-Step 'Registering the background tasks'
 Register-BootTask $PortalTask 'run-portal.ps1'
 Register-BootTask $EngineTask 'run-engine.ps1'
 Register-BackupTask
+Register-WatchdogTask
 Write-Ok "Tasks use $(Get-PwshPath)."
 
 Write-Step 'Restarting the portal and the Angel engine'
