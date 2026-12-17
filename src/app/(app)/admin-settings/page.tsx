@@ -10,8 +10,10 @@ import {
 } from "@/components/ui";
 import type { BadgeTone, DataTableColumn } from "@/components/ui";
 import { Icon } from "@/components/icons";
+import { ServiceHealthCard } from "@/components/system/ServiceHealthCard";
 import { SystemNav } from "@/components/system/SystemNav";
 import { getTenantProfile, listPortalUsers } from "@/server/data/admin";
+import { getServiceHealth } from "@/server/data/serviceHealth";
 import type { FeatureFlag, Tenant, TenantUser } from "@/types/tenant";
 
 type PortalUser = Awaited<ReturnType<typeof listPortalUsers>>[number];
@@ -131,7 +133,12 @@ const userColumns: DataTableColumn<PortalUser>[] = [
 
 
 export default async function AdminSettingsPage() {
-  const [tenant, users] = await Promise.all([getTenantProfile(), listPortalUsers()]);
+  const [tenant, users, health] = await Promise.all([
+    getTenantProfile(),
+    listPortalUsers(),
+    getServiceHealth().catch(() => ({ components: [], events: [] })),
+  ]);
+  const renderedAt = Date.now();
   const featureFlags = buildFeatureFlags(tenant?.featureFlags ?? {});
   const activeUsers = users.filter((user) => user.status === "active").length;
   const distinctRoles = new Set(users.map((user) => user.role)).size;
@@ -151,7 +158,7 @@ export default async function AdminSettingsPage() {
       <PageHeader
         eyebrow="System"
         title="Admin Settings"
-        description="Tenant profile, users and roles, and feature flags for the family office control plane."
+        description="Tenant profile, portal health, users and roles, and feature flags for the family office control plane."
       />
 
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-2 xl:grid-cols-4">
@@ -181,6 +188,8 @@ export default async function AdminSettingsPage() {
           icon={<Icon name="sparkle" size={18} />}
         />
       </div>
+
+      <ServiceHealthCard components={health.components} events={health.events} now={renderedAt} />
 
       <Card
         title="Tenant Profile"

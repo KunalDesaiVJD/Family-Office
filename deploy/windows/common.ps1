@@ -5,6 +5,8 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
 $script:Root        = 'F:\Family Office'
+# Health checks, last-good build and rollback (shared with the watchdog).
+. "$PSScriptRoot\fwos-health.ps1"
 $script:AppDir      = Join-Path $Root 'app'                  # git checkout of the repository
 $script:RuntimeDir  = Join-Path $Root 'runtime'              # Node.js and PostgreSQL programs
 $script:NodeDir     = Join-Path $RuntimeDir 'node'
@@ -25,6 +27,8 @@ $script:PortalTask  = 'Family Wealth OS Portal'
 $script:EngineTask  = 'Family Wealth OS Angel Engine'
 $script:BackupTask  = 'Family Wealth OS Backup'
 $script:AutoUpdateTask = 'Family Wealth OS Auto Update'
+$script:WatchdogTask   = 'Family Wealth OS Watchdog'
+$script:WatchdogDir    = Join-Path $ConfigDir 'watchdog'      # Administrators + SYSTEM write, Users read
 $script:AutoUpdateDir  = Join-Path $ConfigDir 'auto-update'   # Administrators + SYSTEM write, Users read
 $script:InstalledFile  = Join-Path $AutoUpdateDir 'installed-commit.txt'
 $script:FailedFile     = Join-Path $AutoUpdateDir 'failed-commit.txt'
@@ -91,7 +95,7 @@ function Set-PortalEnv {
     $env:DATABASE_URL        = Get-SecretFile 'database_url'
     $env:AUTH_ENCRYPTION_KEY = Get-SecretFile 'auth_encryption_key'
     $env:FWOS_PROXY_SECRET   = Get-SecretFile 'proxy_secret'
-    $env:FWOS_TENANT_SLUG    = 'vj-desai-family'
+    $env:FWOS_TENANT_SLUG    = $FwosTenantSlug
     $env:FWOS_PUBLIC_HOSTS   = $cfg.FWOS_PUBLIC_HOSTS
     # Shown on the Angel API details page (not a secret).
     $env:FWOS_STATIC_IP      = $cfg.FWOS_STATIC_IP
@@ -214,6 +218,23 @@ function Register-AutoUpdateTask {
     Register-ScheduledTask -TaskName $AutoUpdateTask -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force `
         -Description 'Every 5 min: installs new commits (update.ps1), restarting only the portal and Angel engine. Skips weekdays 08:45-16:00 IST. Never restarts Windows.' | Out-Null
 }
+# Self-healing watchdog: every minute as SYSTEM, from a protected copy in
+# config\watchdog. Restarts a failing portal, rolls back a broken build, starts
+# a stopped engine or database, turns the Funnel back on. Never restarts Windows.
+function Register-WatchdogTask {
+    New-Item -ItemType Directory -Force -Path $WatchdogDir | Out-Null
+    & icacls $WatchdogDir /inheritance:r /grant:r '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' | Out-Null
+    foreach ($f in 'watchdog.ps1', 'fwos-health.ps1') { Copy-Item (Join-Path $PSScriptRoot $f) (Join-Path $WatchdogDir $f) -Force }
+    $copy = Join-Path $WatchdogDir 'watchdog.ps1'
+    $action   = New-ScheduledTaskAction -Execute (Get-PwshPath) -WorkingDirectory $WatchdogDir `
+        -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$copy`""
+    $trigger  = New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 1)
+    $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit (New-TimeSpan -Minutes 15) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $WatchdogTask -Action $action -Trigger $trigger -Settings $settings -User 'SYSTEM' -RunLevel Highest -Force `
+        -Description 'Every minute: checks the portal, database, Angel engine and public site; restarts the portal or rolls back a broken build. Never restarts Windows.' | Out-Null
+}
+
 function Stop-Engine { Stop-NodeTask $EngineTask '*engine*main.ts*' }
 
 # The background tasks run as SYSTEM, which cannot use a per-user or Microsoft
