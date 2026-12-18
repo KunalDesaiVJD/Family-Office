@@ -102,23 +102,38 @@ function Set-PortalEnv {
 }
 
 # Run a command from the app folder and fail loudly on a non-zero exit.
-function Invoke-InApp([string]$Exe, [string[]]$Arguments) {
-    Push-Location $AppDir
-    try {
-        & $Exe @Arguments
-        if ($LASTEXITCODE -ne 0) { throw "$Exe $($Arguments -join ' ') failed ($LASTEXITCODE)." }
-    } finally { Pop-Location }
+# Every step has a time limit (18 Dec 2026 outage): on the office PC `npm ci`
+# can stall for hours while extracting packages, and the update task was then
+# killed at its own 2-hour limit before its finally block restarted the portal.
+# A step that runs past its limit is killed with its whole process tree and the
+# update fails cleanly, so the portal is always started again.
+function Invoke-InApp([string]$Exe, [string[]]$Arguments, [int]$TimeoutMinutes = 20) {
+    $p = Start-Process -FilePath $Exe -ArgumentList $Arguments -WorkingDirectory $AppDir -NoNewWindow -PassThru
+    $null = $p.Handle   # keeps the exit code readable after the process ends
+    if (-not $p.WaitForExit($TimeoutMinutes * 60 * 1000)) {
+        & taskkill.exe /F /T /PID $p.Id 2>&1 | Out-Null
+        throw "$Exe $($Arguments -join ' ') did not finish within $TimeoutMinutes minutes; stopped it."
+    }
+    $p.WaitForExit()
+    if ($p.ExitCode -ne 0) { throw "$Exe $($Arguments -join ' ') failed ($($p.ExitCode))." }
 }
 
-# Install dependencies, apply the schema and reference data, and build the portal.
+# Install dependencies (the Angel engine runs from app\node_modules, the portal
+# does not), so this runs while the portal keeps serving the current build.
+function Install-AppPackages {
+    Use-Runtime
+    Invoke-InApp 'npm.cmd' @('ci', '--no-audit', '--no-fund') 25
+}
+
+# Apply the schema and reference data, and build the portal. The portal must be
+# stopped first: the build rewrites .next\standalone, which the portal runs from.
 function Build-Portal {
     Use-Runtime
     Set-PortalEnv
-    Invoke-InApp 'npm.cmd' @('ci', '--no-audit', '--no-fund')
-    Invoke-InApp 'npx.cmd' @('prisma', 'migrate', 'deploy')
-    Invoke-InApp 'npx.cmd' @('prisma', 'db', 'seed')
+    Invoke-InApp 'npx.cmd' @('prisma', 'migrate', 'deploy') 10
+    Invoke-InApp 'npx.cmd' @('prisma', 'db', 'seed') 10
     $env:BUILD_STANDALONE = '1'
-    Invoke-InApp 'npm.cmd' @('run', 'build')
+    Invoke-InApp 'npm.cmd' @('run', 'build') 25
     Remove-Item Env:BUILD_STANDALONE
     # The standalone server needs the static assets copied next to it.
     foreach ($pair in @(@('.next\static', '.next\static'), @('public', 'public'))) {
