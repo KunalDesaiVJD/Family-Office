@@ -37,10 +37,15 @@ try {
     Write-Step 'Getting the latest code'
     Invoke-InApp 'git' @('pull', '--ff-only')
 
-    Write-Step 'Stopping the portal and the Angel engine'
-    Stop-Portal; Stop-Engine
+    # The portal keeps serving the current build while packages install; only
+    # the engine (which runs from app\node_modules) stops. A stalled install
+    # therefore no longer takes the portal down (18 Dec 2026 outage).
+    Write-Step 'Stopping the Angel engine and installing packages'
+    Stop-Engine
+    Install-AppPackages
 
-    Write-Step 'Rebuilding and applying database changes'
+    Write-Step 'Stopping the portal, rebuilding and applying database changes'
+    Stop-Portal
     Build-Portal
     $check = Test-PortalBuild $H
     if (-not $check.Ok) { throw "New build is not usable: $($check.Detail)" }

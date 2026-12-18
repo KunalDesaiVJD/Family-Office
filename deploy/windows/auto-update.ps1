@@ -41,13 +41,23 @@ function Test-PendingReboot {
 try {
     $ist  = [TimeZoneInfo]::ConvertTimeBySystemTimeZoneId([DateTime]::UtcNow, 'India Standard Time')
     $mins = $ist.Hour * 60 + $ist.Minute
-    if ($ist.DayOfWeek -notin @('Saturday', 'Sunday') -and $mins -ge 525 -and $mins -lt 960) { exit 0 }
 
-    # Keep the app running: start a stopped portal or engine task.
-    foreach ($task in 'Family Wealth OS Portal', 'Family Wealth OS Angel Engine') {
-        $t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
-        if ($t -and $t.State -ne 'Running') { Start-ScheduledTask -TaskName $task; Write-Log "Started $task (it was $($t.State))." }
+    # Keep the app running: start a stopped portal or engine task. This runs
+    # at all hours, market hours included (18 Dec 2026: the portal stayed down
+    # all morning because this check sat after the market-hours exit).
+    # A leftover update lock older than 2 hours belongs to a run that was killed.
+    $lock = Join-Path $stateDir 'update-running.txt'
+    if ((Test-Path $lock) -and (Get-Item $lock).LastWriteTime -lt (Get-Date).AddHours(-2)) {
+        Remove-Item $lock -Force; Write-Log 'Removed a stale update lock (older than 2 hours).'
     }
+    if (-not (Test-Path $lock)) {
+        foreach ($task in 'Family Wealth OS Portal', 'Family Wealth OS Angel Engine') {
+            $t = Get-ScheduledTask -TaskName $task -ErrorAction SilentlyContinue
+            if ($t -and $t.State -ne 'Running') { Start-ScheduledTask -TaskName $task; Write-Log "Started $task (it was $($t.State))." }
+        }
+    }
+
+    if ($ist.DayOfWeek -notin @('Saturday', 'Sunday') -and $mins -ge 525 -and $mins -lt 960) { exit 0 }
 
     # SYSTEM does not own the checkout; trust it for this run only.
     $env:GIT_CONFIG_COUNT   = '1'
@@ -72,9 +82,13 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "git pull failed ($LASTEXITCODE)." }
     & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $scripts 'backup.ps1') *>> $log
     if ($LASTEXITCODE -ne 0) { throw "Backup failed ($LASTEXITCODE); not updating." }
+    # Mark the commit as failed before trying it, and clear the mark only on
+    # success: a run killed part-way (task time limit) is then not retried
+    # every two hours (18 Dec 2026: each retry stopped the portal again).
+    Set-Content -Path $failedRef -Value $remote -Encoding ascii
     & $pwsh -NoProfile -NonInteractive -ExecutionPolicy Bypass -File (Join-Path $scripts 'update.ps1') *>> $log
     $code = $LASTEXITCODE
-    if ($code -ne 0) { Set-Content -Path $failedRef -Value $remote -Encoding ascii }
+    if ($code -eq 0) { Remove-Item $failedRef -Force -ErrorAction SilentlyContinue }
     Write-Log "update.ps1 finished with exit code $code at $((& git -C $app rev-parse --short HEAD).Trim())."
     # A pending Windows restart is only logged, never acted on (Kunal, 16 Dec 2026).
     if (Test-PendingReboot) { Write-Log 'Windows reports a pending restart. Not restarting: the PC is restarted only with Kunal''s written approval.' }

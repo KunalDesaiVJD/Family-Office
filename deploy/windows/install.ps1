@@ -117,6 +117,7 @@ Write-Ok "Database $DbName ready on 127.0.0.1:5432 (this PC only)."
 
 Write-Step 'Building the portal and applying the database schema (takes a few minutes)'
 Stop-Portal; Stop-Engine
+Install-AppPackages
 Build-Portal
 
 $adminFlag = Join-Path $ConfigDir 'admin-created.flag'
